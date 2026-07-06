@@ -58,8 +58,13 @@ const Game = () => {
     useEffect(() => {
         if (!isPaused || !pauseEndsAt) return
         const interval = setInterval(() => {
-            setTick({ endsAt: pauseEndsAt, remaining: Math.max(0, Math.ceil((pauseEndsAt - Date.now()) / 1000)) })
-        }, 500)
+            setTick((prev) => {
+                const remaining = Math.max(0, Math.ceil((pauseEndsAt - Date.now()) / 1000))
+                // Bail the re-render when the displayed second hasn't changed.
+                if (prev && prev.endsAt === pauseEndsAt && prev.remaining === remaining) return prev
+                return { endsAt: pauseEndsAt, remaining }
+            })
+        }, 1000)
         return () => clearInterval(interval)
     }, [isPaused, pauseEndsAt])
     const remaining = tick && tick.endsAt === pauseEndsAt ? tick.remaining : null

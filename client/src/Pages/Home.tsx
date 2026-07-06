@@ -18,7 +18,7 @@ const Home = () => {
     }, [getRooms])
 
     const handleCreateRoom = () => {
-        joinRoom(roomId)
+        joinRoom(roomId, true)
         setRoomId('')
         navigate(`/lobby/${roomId}`)
     }

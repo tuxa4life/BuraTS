@@ -32,7 +32,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const { showToast } = useToast()
 
     useEffect(() => {
-        socket.on('connect', () => {
+        const handleConnect = () => {
             console.log('Connected!')
             setConnected(true)
 
@@ -41,14 +41,32 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
                 socket.emit('user-registered', user)
                 registeredRef.current = true
 
+                // Auto-rejoin only — never (re)create the room from here.
                 if (joinedRoomRef.current) {
-                    socket.emit('join-room', joinedRoomRef.current)
+                    socket.emit('join-room', joinedRoomRef.current, false)
                 }
             }
-        })
+        }
+
+        socket.on('connect', handleConnect)
+        // The socket is created at module load and may already have connected
+        // before this effect runs (fast/warm connections), firing 'connect' with
+        // no listener attached. Reconcile against the live state so the app isn't
+        // stuck on the loading gate forever.
+        if (socket.connected) handleConnect()
 
         socket.on('disconnect', () => {
             setConnected(false)
+        })
+
+        // A rejoin targeted a room that no longer exists (aborted while we were
+        // away): drop the stale reference and bounce home.
+        socket.on('room-gone', () => {
+            joinedRoomRef.current = null
+            setGame(null)
+            setMessage('')
+            setChatMessages([])
+            navigate('/')
         })
 
         socket.on('room-list', (rooms: Room[]) => {
@@ -69,7 +87,9 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         })
 
         socket.on('chat-message', (message: ChatMessage) => {
-            setChatMessages((prev) => [...prev, message])
+            // Cap the buffer so a long session can't grow it unbounded (and the
+            // Chat list can't re-map an ever-growing array on every keystroke).
+            setChatMessages((prev) => [...prev, message].slice(-200))
         })
 
         socket.on('game-aborted', () => {
@@ -89,6 +109,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         return () => {
             socket.off('connect')
             socket.off('disconnect')
+            socket.off('room-gone')
             socket.off('room-list')
             socket.off('game-data')
             socket.off('start-game')
@@ -112,7 +133,10 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         registeredRef.current = true
     }, [])
 
-    const joinRoom = useCallback((roomID: string) => {
+    // `create` is true only for the deliberate "create a room" action; joining an
+    // existing room or rejoining passes false so the server never resurrects a
+    // room that has since been torn down.
+    const joinRoom = useCallback((roomID: string, create = false) => {
         const user = loadStoredUser()
         if (!user) {
             showToast('toast.signInRequired')
@@ -128,7 +152,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         if (joinedRoomRef.current !== roomID) setChatMessages([])
 
         joinedRoomRef.current = roomID
-        socket.emit('join-room', roomID)
+        socket.emit('join-room', roomID, create)
     }, [showToast])
 
     const triggerStart = useCallback(() => {
@@ -155,6 +179,15 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     // same rules authoritatively and rejects anything invalid.
     const playHand = useCallback((hand: Card[], myIndex: number) => {
         if (!game || hand.length === 0) return
+
+        // A genuine Bura (five cards all of the trump suit) is exempt from the
+        // lead/follow shape rules, exactly as the server's validatePlay allows —
+        // don't let the UX checks block a legal declaration.
+        const isBura = hand.length === 5 && !!game.trump && hand.every((c) => c.suite === game.trump!.suite)
+        if (isBura) {
+            socket.emit('hand-played', hand)
+            return
+        }
 
         const sameSuite = hand.every((e) => e.suite === hand[0].suite)
         const firstToPlay = game.players.every((p) => p.played.length === 0)

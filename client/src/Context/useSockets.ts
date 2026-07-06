@@ -11,7 +11,7 @@ export interface SocketContextInterface {
     sendChat(text: string): void
     getRooms(): void
     registerOnSockets(user: User): void
-    joinRoom(roomID: string): void
+    joinRoom(roomID: string, create?: boolean): void
     leaveRoom(mode?: 'step-away' | 'quit'): void
     triggerStart(): void
     setTeam(team: number): void
