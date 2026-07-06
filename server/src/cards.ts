@@ -79,18 +79,26 @@ const A_Beats_B = (a: Card, b: Card, trump: Card): boolean => {
     return false
 }
 
+// True when `challenger` beats `current` outright: same number of cards, all
+// non-empty, and every card (comparing the two hands sorted the same way)
+// beats its counterpart. An empty or mismatched-length hand never wins.
+const handBeats = (challenger: Card[], current: Card[], trump: Card): boolean => {
+    if (challenger.length === 0 || challenger.length !== current.length) return false
+    return challenger.every((card, i) => A_Beats_B(card, current[i]!, trump))
+}
+
+// Resolve a trick by walking the players in *play order* starting from the
+// leader, so a later follower can only take the trick by beating whoever
+// currently holds it. Iterating in seat order (0..3) instead was wrong: with
+// non-transitive beats it could hand the trick to an earlier seat that a later
+// player had already beaten.
 const determineWinner = (players: Player[], trump: Card, leadingIndex: number) => {
     const hands = players.map((player) => sortHand(player.played, trump))
     let winnerIndex = leadingIndex
-    hands.forEach((hand, handIndex) => {
-        const winnerHand = hands[winnerIndex]
-        let isBetter = true
-        hand.forEach((card, i) => {
-            isBetter = isBetter && A_Beats_B(card, winnerHand![i]!, trump)
-        })
-
-        if (isBetter) winnerIndex = handIndex
-    })
+    for (let step = 1; step < players.length; step++) {
+        const idx = (leadingIndex + step) % players.length
+        if (handBeats(hands[idx]!, hands[winnerIndex]!, trump)) winnerIndex = idx
+    }
 
     return winnerIndex
 }

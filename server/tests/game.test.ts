@@ -272,6 +272,31 @@ describe('davi', () => {
         expect(room.davi.pending).toBe(false)
     })
 
+    it('a decline after a challenge forfeits at the accepted (raised) stake', () => {
+        const room = withOffer()             // P0 offered level 2, stake still 1
+        respondDavi(room, 1, 'challenge')    // P1 challenges: accepts 2, offers 3, roles swap
+        const result = respondDavi(room, 0, 'decline') // P0 declines the raise
+
+        expect(result?.type).toBe('round-over')
+        if (result?.type !== 'round-over') return
+        // P1's team wins at the stake P1 accepted by raising: 2, not the pre-davi 1.
+        expect(room.players[1]!.points).toBe(2)
+        expect(room.players[3]!.points).toBe(2)
+        expect(room.players[0]!.points).toBe(0)
+    })
+
+    it('ignores an unknown action and keeps the offer pending', () => {
+        const room = withOffer()
+        expect(respondDavi(room, 1, 'cancel' as unknown as 'accept')).toBeNull()
+        expect(room.davi.pending).toBe(true)
+    })
+
+    it('rejects a response while the game is paused', () => {
+        const room = withOffer()
+        room.paused = true
+        expect(respondDavi(room, 1, 'accept')).toBeNull()
+    })
+
     it('a decline can end the game', () => {
         const room = withOffer()
         room.players[0]!.points = 10

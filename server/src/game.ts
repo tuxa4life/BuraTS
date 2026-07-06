@@ -21,27 +21,53 @@ const getWinningTeam = (room: Room): number | null => {
     return null
 }
 
+// Seat indices for a team: team 0 is players 0 & 2, team 1 is players 1 & 3.
+const teamSeats = (team: number): [number, number] => (team === 0 ? [0, 2] : [1, 3])
+
+// Awards the current stake to `team` and reports whether that ended the game.
+// The single place the seat→team pairing and the win check live, shared by
+// every round outcome (normal round, Bura, davi decline).
+const awardRound = (room: Room, team: number): { gameOver: boolean, winnerText?: string } => {
+    const [a, b] = teamSeats(team)
+    room.players[a]!.points += room.multiplier
+    room.players[b]!.points += room.multiplier
+
+    const won = getWinningTeam(room)
+    return won !== null ? { gameOver: true, winnerText: winnerMessage(room, won) } : { gameOver: false }
+}
+
+// Fresh deck for a new round: shuffle, take the bottom card as trump, reset the
+// stake and clear any pending davi. Shared by startGame and startRound.
+const freshDeck = (room: Room) => {
+    const deck = shuffleDeck(generateKeys())
+    room.deck = deck
+    room.trump = deck[deck.length - 1]
+    room.multiplier = 1
+    clearDavi(room)
+}
+
+// Clears every player's cards; `resetPoints` also zeroes the score (a new game
+// or a return to the lobby, but not a new round within a game).
+const clearPlayerCards = (room: Room, resetPoints: boolean) => {
+    room.players.forEach((player) => {
+        player.hand = []
+        player.played = []
+        player.taken = []
+        if (resetPoints) player.points = 0
+    })
+}
+
 const startGame = (room: Room) => {
     if (!room) return
 
-    const deck = shuffleDeck(generateKeys())
-    room.deck = deck
     room.turn = 0
-    room.trump = deck[deck.length - 1]
-    room.multiplier = 1
     room.lastWinner = 0
     room.started = true
     room.paused = false
     room.disconnected = []
     room.pauseEndsAt = undefined
-    clearDavi(room)
-
-    room.players.forEach((player) => {
-        player.hand = []
-        player.played = []
-        player.taken = []
-        player.points = 0
-    })
+    freshDeck(room)
+    clearPlayerCards(room, true)
 
     dealHand(room)
 }
@@ -124,18 +150,9 @@ const resolveTrick = (room: Room): { winnerIndex: number } => {
 const startRound = (room: Room) => {
     if (!room) return
 
-    const deck = shuffleDeck(generateKeys())
-    room.deck = deck
     room.turn = room.lastWinner
-    room.trump = deck[deck.length - 1]
-    room.multiplier = 1
-    clearDavi(room)
-
-    room.players.forEach((player) => {
-        player.hand = []
-        player.played = []
-        player.taken = []
-    })
+    freshDeck(room)
+    clearPlayerCards(room, false)
 
     dealHand(room)
 }
@@ -143,7 +160,7 @@ const startRound = (room: Room) => {
 type RoundResult = { message: string, gameOver: boolean, winnerText?: string }
 
 const winnerMessage = (room: Room, team: number): string => {
-    const [a, b] = team === 0 ? [0, 2] : [1, 3]
+    const [a, b] = teamSeats(team)
     return `${room.players[a]!.username} & ${room.players[b]!.username} won the game!`
 }
 
@@ -151,33 +168,21 @@ const handleRoundOver = (room: Room): RoundResult => {
     let teamA = 0
     let teamB = 0
 
-    let text = ''
-
     room.players.forEach((p, i) => {
         const total = p?.taken.flat(1).reduce((acc, c) => acc + getCardPoints(c.value), 0)
         if (i % 2 === 0) teamA += total
         else teamB += total
     })
 
-    if (teamA > teamB) {
-        room.players[0]!.points += room.multiplier
-        room.players[2]!.points += room.multiplier
-
-        text = `${room.players[0]!.username} and ${room.players[2]!.username} won the round!`
-    } else if (teamA < teamB) {
-        room.players[1]!.points += room.multiplier
-        room.players[3]!.points += room.multiplier
-
-        text = `${room.players[1]!.username} and ${room.players[3]!.username} won the round!`
-    } else {
-        text = 'The round was a draw!'
+    if (teamA === teamB) {
+        return { message: 'The round was a draw!', gameOver: false }
     }
 
-    const winningTeam = getWinningTeam(room)
-    if (winningTeam !== null) {
-        return { message: text, gameOver: true, winnerText: winnerMessage(room, winningTeam) }
-    }
-    return { message: text, gameOver: false }
+    const team = teamA > teamB ? 0 : 1
+    const [a, b] = teamSeats(team)
+    const text = `${room.players[a]!.username} and ${room.players[b]!.username} won the round!`
+
+    return { message: text, ...awardRound(room, team) }
 }
 
 // Bura: a hand of five cards all of the trump suit, played at once. It instantly
@@ -189,17 +194,10 @@ const isBura = (room: Room, hand: Card[]): boolean => {
 
 const handleBura = (room: Room, playerIndex: number): RoundResult => {
     const team = playerIndex % 2
-    const [a, b] = team === 0 ? [0, 2] : [1, 3]
-    room.players[a]!.points += room.multiplier
-    room.players[b]!.points += room.multiplier
-
+    const [a, b] = teamSeats(team)
     const message = `${room.players[playerIndex]!.username} called Bura! ${room.players[a]!.username} & ${room.players[b]!.username} win the round.`
 
-    const won = getWinningTeam(room)
-    if (won !== null) {
-        return { message, gameOver: true, winnerText: winnerMessage(room, won) }
-    }
-    return { message, gameOver: false }
+    return { message, ...awardRound(room, team) }
 }
 
 // Player on turn offers/raises davi. Returns true if the offer was opened.
@@ -225,6 +223,8 @@ type DaviResponse =
 
 // Challenged player responds to a pending davi.
 const respondDavi = (room: Room, playerIndex: number, action: 'accept' | 'decline' | 'challenge'): DaviResponse => {
+    if (!room.started || room.paused) return null
+    if (action !== 'accept' && action !== 'decline' && action !== 'challenge') return null
     if (!room.davi.pending) return null
     if (room.davi.to !== playerIndex) return null
 
@@ -236,6 +236,10 @@ const respondDavi = (room: Room, playerIndex: number, action: 'accept' | 'declin
 
     if (action === 'challenge') {
         if (room.davi.level + 1 > MAX_DAVI) return null // can't raise past the cap
+        // Raising implies accepting the level currently on the table, so commit
+        // it as the stake now. Otherwise a later decline would forfeit at the
+        // pre-davi stake and silently drop every accepted raise.
+        room.multiplier = room.davi.level
         room.davi.level += 1
         // Swap roles: the challenge bounces back to the original offerer.
         const newTo = room.davi.from
@@ -247,18 +251,12 @@ const respondDavi = (room: Room, playerIndex: number, action: 'accept' | 'declin
     // decline: the challenged player's team forfeits the round at the current
     // accepted stake (room.multiplier); the offering team scores it.
     const winningTeam = (room.davi.from ?? 0) % 2
-    const [a, b] = winningTeam === 0 ? [0, 2] : [1, 3]
-    room.players[a]!.points += room.multiplier
-    room.players[b]!.points += room.multiplier
+    const [a, b] = teamSeats(winningTeam)
     const declinerName = room.players[room.davi.to!]?.username
     const message = `${declinerName} declined! ${room.players[a]!.username} & ${room.players[b]!.username} win the round.`
     clearDavi(room)
 
-    const won = getWinningTeam(room)
-    if (won !== null) {
-        return { type: 'round-over', message, gameOver: true, winnerText: winnerMessage(room, won) }
-    }
-    return { type: 'round-over', message, gameOver: false }
+    return { type: 'round-over', message, ...awardRound(room, winningTeam) }
 }
 
 // Return a finished room to a fresh lobby state, keeping its players so they can
@@ -275,12 +273,7 @@ const resetRoomToLobby = (room: Room) => {
     room.pauseEndsAt = undefined
     clearDavi(room)
 
-    room.players.forEach((player) => {
-        player.hand = []
-        player.played = []
-        player.taken = []
-        player.points = 0
-    })
+    clearPlayerCards(room, true)
 }
 
 const dealHand = (room: Room) => {

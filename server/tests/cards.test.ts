@@ -114,6 +114,13 @@ describe('determineWinner', () => {
         expect(determineWinner(players, trump, 0)).toBe(2)
     })
 
+    it('a player who has not played into the trick cannot take it', () => {
+        // Empty plays must never win — otherwise a trick resolved with missing
+        // cards (e.g. a stray timer firing on a fresh round) hands it to seat 3.
+        const players = playersWithPlays([[c(Suite.spades, 'A')], [], [], []])
+        expect(determineWinner(players, trump, 0)).toBe(0)
+    })
+
     it('does not reorder the played cards it inspects', () => {
         const played = [c(Suite.spades, '6'), c(Suite.spades, 'A')] // deliberately unsorted
         const players = playersWithPlays([played, [c(Suite.clubs, '7'), c(Suite.clubs, '8')], [c(Suite.clubs, '9'), c(Suite.clubs, '10')], [c(Suite.clubs, 'J'), c(Suite.clubs, 'Q')]])
