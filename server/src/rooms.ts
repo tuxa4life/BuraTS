@@ -16,6 +16,8 @@ const viewFor = (room: Room, viewerId: string | undefined): GameView => ({
     disconnected: room.disconnected,
     pauseEndsAt: room.pauseEndsAt,
     davi: room.davi,
+    trickWinner: room.trickWinner,
+    roundOver: room.roundOver,
     deckCount: room.deck.length,
     players: room.players.map((p) => ({
         id: p.id,
@@ -28,6 +30,11 @@ const viewFor = (room: Room, viewerId: string | undefined): GameView => ({
         hand: p.id === viewerId ? p.hand : [],
     })),
 })
+
+// The room registry. Room IDs come from players, so the object must not inherit
+// anything: on a plain {} the ID "constructor" resolves to Object's own
+// constructor, which looks like a room and crashes the server on first use.
+const createRegistry = (): Record<string, Room> => Object.create(null)
 
 const createRoom = (id: string): Room => {
     const room = {
@@ -47,7 +54,9 @@ const createRoom = (id: string): Room => {
             from: undefined,
             to: undefined,
             level: 0
-        }
+        },
+        trickWinner: undefined,
+        roundOver: false,
     }
 
     return room
@@ -116,4 +125,4 @@ const getRooms = (rooms: Record<string, Room>) => {
     return output
 }
 
-export { getRooms, playerJoin, leaveRoom, viewFor }
+export { createRegistry, getRooms, playerJoin, leaveRoom, viewFor }

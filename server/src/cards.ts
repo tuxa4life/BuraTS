@@ -103,11 +103,6 @@ const determineWinner = (players: Player[], trump: Card, leadingIndex: number) =
     return winnerIndex
 }
 
-const gatherPlayedCards = (players: Player[]): Card[][] => {
-    const output: Card[][] = []
-    players.forEach((player) => output.push(player.played))
-
-    return output
-}
+const gatherPlayedCards = (players: Player[]): Card[][] => players.map((player) => player.played)
 
 export { generateKeys, shuffleDeck, gatherPlayedCards, determineWinner, getCardPoints, sortHand }

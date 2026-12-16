@@ -28,4 +28,6 @@ export const makeRoom = (): Room => ({
     disconnected: [],
     pauseEndsAt: undefined,
     davi: { pending: false, from: undefined, to: undefined, level: 0 },
+    trickWinner: undefined,
+    roundOver: false,
 })

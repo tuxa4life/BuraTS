@@ -1,8 +1,8 @@
-import { type Room, type Card, type Player } from '../types.js'
+import { type Room, type Card, type Notice, type Player } from '../types.js'
 import { determineWinner, gatherPlayedCards, generateKeys, getCardPoints, shuffleDeck } from './cards.js'
 
 // Highest davi level and the score that ends the whole game.
-// MAX_DAVI is mirrored in client/src/Pages/Game.tsx for button visibility only.
+// MAX_DAVI is mirrored in client/src/game/rules.ts for button visibility only.
 const MAX_DAVI = 11
 const WIN_SCORE = 11
 
@@ -39,6 +39,8 @@ const awardRound = (room: Room, team: number): { gameOver: boolean, winnerText?:
 // Fresh deck for a new round: shuffle, take the bottom card as trump, reset the
 // stake and clear any pending davi. Shared by startGame and startRound.
 const freshDeck = (room: Room) => {
+    room.trickWinner = undefined
+    room.roundOver = false
     const deck = shuffleDeck(generateKeys())
     room.deck = deck
     room.trump = deck[deck.length - 1]
@@ -91,7 +93,7 @@ const handIsOwned = (hand: Card[], playerHand: Card[]): boolean => {
 // the lead's card count. A genuine Bura (five trumps from hand) is exempt
 // from the lead/follow shape rules, matching how it could always be declared.
 const validatePlay = (room: Room, playerIndex: number, hand: Card[]): boolean => {
-    if (!room.started || room.paused || room.davi.pending) return false
+    if (!room.started || room.paused || room.roundOver || room.davi.pending) return false
     if (room.turn !== playerIndex) return false
 
     const player = room.players[playerIndex]
@@ -130,6 +132,7 @@ const handlePlayedHand = (hand: Card[], room: Room): { allPlayed: boolean } => {
     room.turn = (room.turn! + 1) % 4
 
     const allPlayed = room.players.every((player) => player.played.length !== 0)
+    if (allPlayed) room.trickWinner = determineWinner(room.players, room.trump!, room.lastWinner)
     return { allPlayed }
 }
 
@@ -138,6 +141,7 @@ const handlePlayedHand = (hand: Card[], room: Room): { allPlayed: boolean } => {
 const resolveTrick = (room: Room): { winnerIndex: number } => {
     const winnerIndex = determineWinner(room.players, room.trump!, room.lastWinner)
     room.lastWinner = winnerIndex
+    room.trickWinner = undefined
     room.players[winnerIndex]!.taken.push(...gatherPlayedCards(room.players))
 
     room.turn = room.lastWinner
@@ -157,32 +161,39 @@ const startRound = (room: Room) => {
     dealHand(room)
 }
 
-type RoundResult = { message: string, gameOver: boolean, winnerText?: string }
+type RoundResult = { message: string, notice: Notice, gameOver: boolean, winnerText?: string }
 
 const winnerMessage = (room: Room, team: number): string => {
     const [a, b] = teamSeats(team)
     return `${room.players[a]!.username} & ${room.players[b]!.username} won the game!`
 }
 
+// How long a completed trick stays on the table. One card each is read at a
+// glance; four hands of five need the full five seconds.
+const trickRevealMs = (cardsEach: number): number => 2500 + 500 * Math.min(5, Math.max(1, cardsEach))
+
 const handleRoundOver = (room: Room): RoundResult => {
+    room.roundOver = true
     let teamA = 0
     let teamB = 0
 
     room.players.forEach((p, i) => {
-        const total = p?.taken.flat(1).reduce((acc, c) => acc + getCardPoints(c.value), 0)
+        const total = p.taken.flat(1).reduce((acc, c) => acc + getCardPoints(c.value), 0)
         if (i % 2 === 0) teamA += total
         else teamB += total
     })
 
     if (teamA === teamB) {
-        return { message: 'The round was a draw!', gameOver: false }
+        return { message: 'The round was a draw!', notice: { key: 'draw', tally: [teamA, teamB] }, gameOver: false }
     }
 
     const team = teamA > teamB ? 0 : 1
     const [a, b] = teamSeats(team)
     const text = `${room.players[a]!.username} and ${room.players[b]!.username} won the round!`
 
-    return { message: text, ...awardRound(room, team) }
+    const notice: Notice = { key: 'round', team, stake: room.multiplier, tally: [teamA, teamB] }
+
+    return { message: text, notice, ...awardRound(room, team) }
 }
 
 // Bura: a hand of five cards all of the trump suit, played at once. It instantly
@@ -193,16 +204,17 @@ const isBura = (room: Room, hand: Card[]): boolean => {
 }
 
 const handleBura = (room: Room, playerIndex: number): RoundResult => {
+    room.roundOver = true
     const team = playerIndex % 2
     const [a, b] = teamSeats(team)
     const message = `${room.players[playerIndex]!.username} called Bura! ${room.players[a]!.username} & ${room.players[b]!.username} win the round.`
 
-    return { message, ...awardRound(room, team) }
+    return { message, notice: { key: 'bura', player: playerIndex, team, stake: room.multiplier }, ...awardRound(room, team) }
 }
 
 // Player on turn offers/raises davi. Returns true if the offer was opened.
 const offerDavi = (room: Room, playerIndex: number): boolean => {
-    if (!room.started || room.paused) return false
+    if (!room.started || room.paused || room.roundOver) return false
     if (room.davi.pending) return false
     if (room.turn !== playerIndex) return false
     // Only before this player has played into the current trick.
@@ -218,7 +230,7 @@ const offerDavi = (room: Room, playerIndex: number): boolean => {
 
 type DaviResponse =
     | { type: 'pending' }                              // still pending (accepted to continue, or challenged back)
-    | { type: 'round-over', message: string, gameOver: boolean, winnerText?: string }
+    | ({ type: 'round-over' } & RoundResult)
     | null                                             // invalid
 
 // Challenged player responds to a pending davi.
@@ -254,9 +266,11 @@ const respondDavi = (room: Room, playerIndex: number, action: 'accept' | 'declin
     const [a, b] = teamSeats(winningTeam)
     const declinerName = room.players[room.davi.to!]?.username
     const message = `${declinerName} declined! ${room.players[a]!.username} & ${room.players[b]!.username} win the round.`
+    const notice: Notice = { key: 'declined', player: playerIndex, team: winningTeam, stake: room.multiplier }
     clearDavi(room)
+    room.roundOver = true
 
-    return { type: 'round-over', message, ...awardRound(room, winningTeam) }
+    return { type: 'round-over', message, notice, ...awardRound(room, winningTeam) }
 }
 
 // Return a finished room to a fresh lobby state, keeping its players so they can
@@ -271,6 +285,8 @@ const resetRoomToLobby = (room: Room) => {
     room.paused = false
     room.disconnected = []
     room.pauseEndsAt = undefined
+    room.trickWinner = undefined
+    room.roundOver = false
     clearDavi(room)
 
     clearPlayerCards(room, true)
@@ -282,10 +298,11 @@ const dealHand = (room: Room) => {
 
     if (players.length === 0) return
     let i = winnerIndex
-    while (room.deck.length > 0 && room.players.some((p) => p.hand.length < 5)) {
-        room.players[i]!.hand.push(room.deck.splice(0, 1)[0]!)
+    while (room.deck.length > 0 && players.some((p) => p.hand.length < 5)) {
+        players[i]!.hand.push(room.deck.shift()!)
         i = (i + 1) % 4
     }
 }
 
-export { startGame, handlePlayedHand, resolveTrick, startRound, handleRoundOver, offerDavi, respondDavi, isBura, handleBura, resetRoomToLobby, validatePlay, applyPlay }
+export { startGame, handlePlayedHand, resolveTrick, startRound, handleRoundOver, offerDavi, respondDavi, isBura, handleBura, resetRoomToLobby, validatePlay, applyPlay, trickRevealMs }
+
