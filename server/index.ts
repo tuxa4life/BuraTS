@@ -3,9 +3,9 @@ import http from 'http'
 import { Server, Socket } from 'socket.io'
 import cors from 'cors'
 import { logOutputs, rl } from './src/logs.js'
-import { handlePlayedHand, resolveTrick, handleRoundOver, handleBura, isBura, offerDavi, respondDavi, resetRoomToLobby, startGame, startRound, validatePlay, applyPlay } from './src/game.js'
-import type { Card, Room } from './types.js'
-import { getRooms, leaveRoom, playerJoin, viewFor } from './src/rooms.js'
+import { handlePlayedHand, resolveTrick, handleRoundOver, handleBura, isBura, offerDavi, respondDavi, resetRoomToLobby, startGame, startRound, validatePlay, applyPlay, trickRevealMs } from './src/game.js'
+import type { Card, Notice, Room } from './types.js'
+import { createRegistry, getRooms, leaveRoom, playerJoin, viewFor } from './src/rooms.js'
 
 const app = express()
 app.use(cors())
@@ -19,15 +19,19 @@ server.listen(PORT, () => {
     console.log('Type "help" for available commands\n')
 })
 
-const rooms: Record<string, Room> = {}
+const rooms = createRegistry()
 
 // Pause-on-disconnect: a started game whose player drops is held for this long
 // (waiting for everyone to reconnect) before it is aborted and torn down.
 const PAUSE_MS = 2 * 60 * 1000
 const pauseTimers: Record<string, NodeJS.Timeout> = {}
 
-// How long all four played cards stay revealed before the trick resolves.
-const TRICK_REVEAL_MS = 5 * 1000
+// Socket.IO channel for clients sitting on the menu, so the room list is not
+// pushed to people in the middle of a game. The space keeps it from ever
+// colliding with a player-chosen room ID, which cannot contain whitespace.
+const MENU_CHANNEL = '# menu'
+
+const broadcastRooms = () => io.to(MENU_CHANNEL).emit('room-list', getRooms(rooms))
 
 const clearPauseTimer = (roomID: string) => {
     const timer = pauseTimers[roomID]
@@ -40,12 +44,29 @@ const clearPauseTimer = (roomID: string) => {
 // Sends every connected socket in the room its own redacted view of the game
 // (own hand only, counts for everything hidden — see viewFor). The full Room
 // object must never be emitted: it contains all hands and the deck order.
+// Sends synchronously, so callers must finish mutating the room first.
 const emitGameData = (roomID: string) => {
     const room = rooms[roomID]
-    if (!room) return
-    io.in(roomID).fetchSockets()
-        .then((sockets) => sockets.forEach((s) => s.emit('game-data', viewFor(room, s.data.id))))
-        .catch(() => {})
+    const members = io.sockets.adapter.rooms.get(roomID)
+    if (!room || !members) return
+    for (const socketID of members) {
+        const member = io.sockets.sockets.get(socketID)
+        member?.emit('game-data', viewFor(room, member.data.id))
+    }
+}
+
+// Announces an event to the table: English prose for older clients, plus the
+// same event as data for clients that word it themselves. With `clearAfterMs`
+// the text is withdrawn again, but only if nothing newer replaced it since.
+const announcements = new WeakMap<Room, number>()
+const announce = (roomID: string, room: Room, text: string, notice?: Notice, clearAfterMs?: number) => {
+    const id = (announcements.get(room) ?? 0) + 1
+    announcements.set(room, id)
+    io.to(roomID).emit('message', text, notice)
+    if (clearAfterMs === undefined) return
+    setTimeout(() => {
+        if (rooms[roomID] === room && announcements.get(room) === id) io.to(roomID).emit('message', '')
+    }, clearAfterMs)
 }
 
 // Marks a player as away from a started game: their seat is kept, the game
@@ -74,7 +95,7 @@ const abortGame = (roomID: string, reason = 'reconnect window expired') => {
     io.to(roomID).emit('game-aborted')
     io.in(roomID).socketsLeave(roomID)
     delete rooms[roomID]
-    io.emit('room-list', getRooms(rooms))
+    broadcastRooms()
 }
 
 const endGame = (roomID: string, message: string) => {
@@ -89,13 +110,14 @@ const endGame = (roomID: string, message: string) => {
         { names: [room.players[0]?.username, room.players[2]?.username], points: room.players[0]?.points ?? 0 },
         { names: [room.players[1]?.username, room.players[3]?.username], points: room.players[1]?.points ?? 0 },
     ]
-    io.to(roomID).emit('game-over', { message, teams })
+    const winner = teams[0]!.points >= teams[1]!.points ? 0 : 1
+    io.to(roomID).emit('game-over', { message, teams, winner })
 
     // Keep the room and its players alive in a fresh lobby state so they can
     // rematch; a later start-triggered fully re-initialises the game.
     resetRoomToLobby(room)
     emitGameData(roomID)
-    io.emit('room-list', getRooms(rooms))
+    broadcastRooms()
 }
 
 // Shared "round ended" tail: announce the outcome, then after a short pause
@@ -103,8 +125,8 @@ const endGame = (roomID: string, message: string) => {
 // a room that was torn down (and possibly recreated under the same ID) is never
 // mutated by a stale timer, and a game paused for a disconnect waits for the
 // resume instead of advancing while a player is missing.
-const scheduleRoundEnd = (roomID: string, room: Room, result: { message: string, gameOver: boolean, winnerText?: string }) => {
-    io.to(roomID).emit('message', result.message)
+const scheduleRoundEnd = (roomID: string, room: Room, result: { message: string, notice: Notice, gameOver: boolean, winnerText?: string }) => {
+    announce(roomID, room, result.message, result.notice)
 
     const finish = () => {
         if (rooms[roomID] !== room) return
@@ -117,7 +139,7 @@ const scheduleRoundEnd = (roomID: string, room: Room, result: { message: string,
             return
         }
         startRound(room)
-        io.to(roomID).emit('message', '')
+        announce(roomID, room, '')
         emitGameData(roomID)
     }
     setTimeout(finish, 3000)
@@ -132,12 +154,13 @@ io.on('connection', (socket: Socket) => {
         // whole server (taking every active game down with it).
         if (!data || typeof data.id !== 'string' || typeof data.username !== 'string') return
         socket.data.id = data.id
-        socket.data.username = data.username
+        socket.data.username = data.username.slice(0, 60)
         socket.data.picture = typeof data.picture === 'string' ? data.picture : ''
         console.log(`User registered: ${data.username} (${socket.id.slice(0, 6)})`)
     })
 
     socket.on('get-room-list', () => {
+        socket.join(MENU_CHANNEL)
         socket.emit('room-list', getRooms(rooms))
     })
 
@@ -179,7 +202,12 @@ io.on('connection', (socket: Socket) => {
         // Reject only genuinely new players when the room is full. A player who
         // is already seated (e.g. reconnecting to a started game whose seat we
         // kept) must be allowed through to the reconnect branch below.
-        if (!alreadyInRoom && room?.players.length === 4) return
+        if (!alreadyInRoom && room?.players.length === 4) {
+            socket.emit('room-full')
+            return
+        }
+
+        socket.leave(MENU_CHANNEL)
 
         if (room && alreadyInRoom) {
             console.log(`User ${socket.data.username} already in room ${roomID}`)
@@ -217,7 +245,7 @@ io.on('connection', (socket: Socket) => {
         }
 
         playerJoin(socket, roomID, rooms)
-        io.emit('room-list', getRooms(rooms))
+        broadcastRooms()
         emitGameData(roomID)
     })
 
@@ -283,10 +311,10 @@ io.on('connection', (socket: Socket) => {
 
         leaveRoom(socket, rooms)
         emitGameData(roomID)
-        io.emit('room-list', getRooms(rooms))
+        broadcastRooms()
     })
 
-    socket.on('disconnect', async () => {
+    socket.on('disconnect', () => {
         console.log(`< Client Disconnected: ${socket.id.slice(0, 6)}`)
         const userId = socket.data.id
         if (!userId) return
@@ -294,10 +322,9 @@ io.on('connection', (socket: Socket) => {
         // If the same user still holds another live socket (e.g. a second browser
         // tab), their seat is not actually vacated — pausing the game or dropping
         // them from the lobby here would be wrong.
-        try {
-            const sockets = await io.fetchSockets()
-            if (sockets.some((s) => s.id !== socket.id && s.data.id === userId)) return
-        } catch {}
+        for (const other of io.sockets.sockets.values()) {
+            if (other.id !== socket.id && other.data.id === userId) return
+        }
 
         let listChanged = false
         Object.keys(rooms).forEach((roomID) => {
@@ -323,7 +350,7 @@ io.on('connection', (socket: Socket) => {
 
         // A paused (started) game keeps its seats, so the public list is unchanged;
         // only broadcast when a lobby membership actually changed.
-        if (listChanged) io.emit('room-list', getRooms(rooms))
+        if (listChanged) broadcastRooms()
     })
 
     socket.on('hand-played', (hand: Card[]) => {
@@ -349,8 +376,9 @@ io.on('connection', (socket: Socket) => {
         // Bura: five trump cards played at once instantly wins the round.
         if (isBura(room, hand)) {
             applyPlay(room.players[playerIndex]!, hand)
+            const result = handleBura(room, playerIndex)
             emitGameData(roomID)
-            scheduleRoundEnd(roomID, room, handleBura(room, playerIndex))
+            scheduleRoundEnd(roomID, room, result)
             return
         }
 
@@ -371,19 +399,14 @@ io.on('connection', (socket: Socket) => {
             }
 
             const { winnerIndex } = resolveTrick(room)
+            const roundOver = room.deck.length === 0 && room.players.every((player) => player.hand.length === 0)
+            const result = roundOver ? handleRoundOver(room) : null
             emitGameData(roomID)
 
-            const roundOver = room.deck.length === 0 && room.players.every((player) => player.hand.length === 0)
-            if (roundOver) {
-                scheduleRoundEnd(roomID, room, handleRoundOver(room))
-            } else {
-                io.to(roomID).emit('message', `${room.players[winnerIndex]?.username} takes!`)
-                setTimeout(() => {
-                    if (rooms[roomID] === room) io.to(roomID).emit('message', '')
-                }, 2000)
-            }
+            if (result) scheduleRoundEnd(roomID, room, result)
+            else announce(roomID, room, `${room.players[winnerIndex]?.username} takes!`, { key: 'trick', player: winnerIndex }, 2000)
         }
-        setTimeout(revealDone, TRICK_REVEAL_MS)
+        setTimeout(revealDone, trickRevealMs(hand.length))
     })
 
     socket.on('chat-message', (text: string) => {
