@@ -35,7 +35,20 @@ export type Game = {
         to: number | undefined,
         level: number
     }
+    // Optional because an older server may still be running while this client is
+    // already deployed: without them the table just skips the related hints.
+    trickWinner?: number   // seat that wins the trick being revealed
+    roundOver?: boolean    // round decided, next deal pending
 }
+
+// Mirrors Notice in server/types.ts: what just happened, as data, so it can be
+// worded in the player's language. `player` is a seat, `team` is seat % 2.
+export type Notice =
+    | { key: 'trick', player: number }
+    | { key: 'round', team: number, stake: number, tally: [number, number] }
+    | { key: 'draw', tally: [number, number] }
+    | { key: 'bura', player: number, team: number, stake: number }
+    | { key: 'declined', player: number, team: number, stake: number }
 
 export type Player = {
     id: string,
@@ -56,6 +69,7 @@ export type GameOverTeam = {
 export type GameOver = {
     message: string
     teams: GameOverTeam[]
+    winner?: number        // index into teams
 }
 
 export type ChatMessage = {
