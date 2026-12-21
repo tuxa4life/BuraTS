@@ -1,51 +1,37 @@
-/* Transient error toast: slides down from the top edge, centered, then fades
-   away. Sits above every overlay (chat is 1100, pause overlays 1000). */
+/* Transient notices. They drop in from the top, clear of the cards in the hand
+   and the buttons next to them. */
+
 .toast-viewport {
     position: fixed;
-    top: 0;
+    z-index: 100;
+    top: calc(10px + var(--safe-top));
     left: 50%;
-    transform: translateX(-50%);
-    z-index: 2000;
-    padding-top: 16px;
     width: max-content;
-    max-width: 92vw;
+    max-width: calc(100vw - 24px);
     pointer-events: none;
+    transform: translateX(-50%);
 }
 
 .toast {
-    pointer-events: auto;
-    min-width: 220px;
-    max-width: 92vw;
-    padding: 14px 20px;
-    border-radius: 14px;
-    background: var(--bg-white-transparent);
-    color: var(--text-primary);
-    border: 1px solid var(--border-medium);
-    border-left: 4px solid #dc2626;
-    box-shadow: 0 10px 28px var(--shadow-dark);
-    font-size: 0.95rem;
-    line-height: 1.4;
+    padding: 12px 20px;
+    border-radius: var(--radius);
+    background: var(--print);
+    color: var(--ink);
+    font-weight: 700;
+    line-height: 1.3;
     text-align: center;
-    animation: toast-in var(--toast-anim, 250ms) ease-out;
+    box-shadow: var(--shadow);
+    animation: toast-in 0.25s var(--ease-out);
 }
 
 .toast.leaving {
-    animation: toast-out var(--toast-anim, 250ms) ease-in forwards;
+    animation: toast-out 0.25s ease-in forwards;
 }
 
 @keyframes toast-in {
     from { opacity: 0; transform: translateY(-20px); }
-    to   { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes toast-out {
-    from { opacity: 1; transform: translateY(0); }
-    to   { opacity: 0; transform: translateY(-20px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .toast,
-    .toast.leaving {
-        animation-duration: 1ms;
-    }
+    to { opacity: 0; transform: translateY(-20px); }
 }

@@ -1,0 +1,106 @@
+/* Card faces. Set --cw (card width) on any ancestor; 1em inside a card equals
+   that width, so every measure below is a fraction of the card. */
+
+.card,
+.card-back {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 1em;
+    height: 1.4em;
+    border-radius: 0.085em;
+    font-size: var(--cw);
+    line-height: 1;
+}
+
+.card {
+    background: #fff;
+    /* A hairline in the cloth colour keeps overlapping cards apart. */
+    box-shadow: 0 0 0 1px rgb(15 62 41 / 0.55), 0 0.03em 0.08em rgb(4 20 12 / 0.35);
+}
+
+.card[data-ink="red"],
+.trump-card[data-ink="red"] {
+    color: var(--madder);
+}
+
+.card[data-ink="black"],
+.trump-card[data-ink="black"] {
+    color: var(--ink);
+}
+
+/* The strip that stays visible in a fan: at most 0.42em wide. */
+.card-index {
+    position: absolute;
+    top: 0.07em;
+    left: 0.035em;
+    width: 0.37em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.035em;
+}
+
+.card-rank {
+    font-size: 0.41em;
+    font-weight: 700;
+    line-height: 0.86;
+}
+
+.card[data-rank="10"] .card-rank {
+    letter-spacing: -0.09em;
+    margin-left: -0.09em;
+    transform: scaleX(0.88);
+}
+
+.card-index svg {
+    width: 0.27em;
+    height: 0.27em;
+}
+
+/* Trump marker: one marigold bead under the suit, inside the visible strip. */
+.card[data-trump] .card-index::after {
+    content: "";
+    width: 0.12em;
+    height: 0.12em;
+    margin-top: 0.02em;
+    border-radius: 50%;
+    background: var(--marigold);
+    box-shadow: 0 0 0 0.015em #b07c0c;
+}
+
+.card-pip {
+    position: absolute;
+    right: 0.1em;
+    bottom: 0.13em;
+    width: 0.5em;
+    height: 0.5em;
+}
+
+.card[data-rank="A"] .card-pip {
+    right: 0.07em;
+    bottom: 0.31em;
+    width: 0.62em;
+    height: 0.62em;
+}
+
+/* Six figures side by side: J Q K in black, then J Q K in red. */
+.card-court {
+    position: absolute;
+    right: 0.055em;
+    bottom: 0.08em;
+    width: 0.489em;
+    height: 1.24em;
+    background: url("../assets/courts.webp") 0 0 / 600% 100%;
+}
+
+.card[data-rank="Q"] .card-court { background-position-x: 20%; }
+.card[data-rank="K"] .card-court { background-position-x: 40%; }
+.card[data-ink="red"][data-rank="J"] .card-court { background-position-x: 60%; }
+.card[data-ink="red"][data-rank="Q"] .card-court { background-position-x: 80%; }
+.card[data-ink="red"][data-rank="K"] .card-court { background-position-x: 100%; }
+
+.card-back {
+    background: url("../assets/back.svg") center / 100% 100%;
+    box-shadow: 0 0.03em 0.1em rgb(4 20 12 / 0.45);
+}

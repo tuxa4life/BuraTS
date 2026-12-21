@@ -1,369 +1,175 @@
-.lobby-container {
-    min-height: 100vh;
-    background: linear-gradient(135deg, var(--primary-start) 0%, var(--primary-end) 100%);
+.lobby {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--spacing-sm);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    position: relative;
-    overflow: hidden;
+    flex-direction: column;
+    gap: 26px;
+    max-width: 720px;
+    margin-inline: auto;
 }
 
-.background-circle {
-    position: absolute;
-    border-radius: 50%;
-    background: var(--bg-circle);
-}
-
-.circle-top {
-    top: -10%;
-    right: -5%;
-    width: 500px;
-    height: 500px;
-    filter: blur(60px);
-}
-
-.circle-bottom {
-    bottom: -15%;
-    left: -8%;
-    width: 600px;
-    height: 600px;
-    filter: blur(80px);
-}
-
-.lobby-card {
-    width: 100%;
-    max-width: var(--card-max-width);
-    background: var(--bg-white-transparent);
-    backdrop-filter: blur(20px);
-    border-radius: var(--card-border-radius);
-    border: 1px solid var(--border-light);
-    box-shadow: 0 25px 50px -12px var(--shadow-dark);
-    padding: var(--spacing-lg);
-    position: relative;
-    z-index: 1;
+.lobby::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    left: 50%;
+    bottom: 6dvh;
+    width: min(110vw, 60dvh);
+    aspect-ratio: 1;
+    background: url("../assets/medallion.svg") center / contain no-repeat;
+    opacity: 0.1;
+    transform: translateX(-50%);
 }
 
 .lobby-header {
-    text-align: center;
-    margin-bottom: var(--spacing-md);
-}
-
-.lobby-title {
-    font-size: 28px;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0 0 var(--spacing-xs);
-}
-
-.lobby-subtitle {
-    font-size: 15px;
-    color: var(--text-tertiary);
-    margin: 0;
-}
-
-.room-id-container {
-    background: rgba(0, 0, 0, 0.3);
-    border-radius: 12px;
-    padding: var(--spacing-sm);
-    margin-bottom: var(--spacing-md);
-    border: 1px solid var(--border-light);
-}
-
-.room-id-label {
-    font-size: 13px;
-    color: var(--text-tertiary);
-    margin-bottom: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.room-id-content {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
 }
 
-.room-id-text {
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--text-primary);
-    letter-spacing: 2px;
-    font-family: monospace;
+.lobby-header h1 {
+    min-width: 0;
+    font-size: 1.875rem;
+    overflow-wrap: anywhere;
 }
 
-.copy-button {
-    background: rgba(16, 185, 129, 0.2);
-    border: 1px solid var(--border-medium);
-    border-radius: 8px;
-    padding: 8px 12px;
-    color: var(--text-primary);
-    cursor: pointer;
+.invite {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    font-size: 14px;
-    font-weight: 500;
-    transition: all 0.2s;
+    gap: 10px;
 }
 
-.copy-button.copied {
-    background: #10b981;
+.invite p {
+    flex: 1 1 100%;
+    color: var(--print-soft);
 }
 
-.section {
-    margin-bottom: var(--spacing-sm);
+.invite .button {
+    flex: 1 1 auto;
 }
 
-.section-label {
-    font-size: 13px;
-    color: var(--text-tertiary);
-    margin-bottom: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+.teams {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
 }
 
-.players-label {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.team {
+    display: grid;
+    gap: 10px;
 }
 
-.players-label .full {
-    color: #10b981;
+.team h2 {
+    font-size: 1.125rem;
 }
 
-.creator-card {
-    background: rgba(16, 185, 129, 0.15);
-    border: 1px solid var(--border-medium);
-    border-radius: 12px;
-    padding: 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.creator-avatar {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    border: 2px solid #10b981;
-}
-
-.creator-info {
-    flex: 1;
-}
-
-.creator-username {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 2px;
-}
-
-.creator-badge {
-    font-size: 13px;
-    color: #10b981;
-    font-weight: 500;
-}
-
-.players-list {
-    display: flex;
-    flex-direction: column;
+.team ul {
+    display: grid;
     gap: 8px;
 }
 
-.player-card {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid var(--border-light);
-    border-radius: 12px;
-    padding: 14px 16px;
-    display: flex;
+.team .button {
+    padding-inline: 8px;
+    border-color: var(--cloth-lift);
+    background: var(--cloth);
+    color: var(--print);
+}
+
+.team .button:disabled {
+    visibility: hidden;
+}
+
+.lobby-seat {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
+    gap: 0 10px;
+    min-height: 64px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--cloth-deep);
+    line-height: 1.25;
 }
 
-.player-card.empty {
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px dashed var(--border-light);
-    justify-content: center;
-    font-size: 14px;
-    color: var(--text-tertiary);
-    font-style: italic;
+.lobby-seat .avatar {
+    grid-row: span 2;
+    font-size: 38px;
 }
 
-.player-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    border: 1px solid var(--border-light);
-    flex-shrink: 0;
-}
-
-.player-username {
-    flex: 1;
-    min-width: 0;
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--text-secondary);
+.lobby-seat-name {
+    align-self: end;
+    grid-column: 2;
+    font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.teams-container {
-    display: flex;
-    gap: 12px;
-    margin-bottom: var(--spacing-sm);
+.lobby-seat-name:last-child {
+    grid-row: span 2;
+    align-self: center;
 }
 
-.team-column {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid var(--border-light);
-    border-radius: 12px;
-    padding: 14px;
+.lobby-seat small {
+    grid-column: 2;
+    font-size: 0.875rem;
+    color: var(--print-soft);
 }
 
-.team-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--text-tertiary);
+.lobby-seat[data-me] {
+    background: var(--print);
+    color: var(--ink);
 }
 
-.team-count.full {
-    color: #10b981;
+.lobby-seat[data-me] small {
+    color: var(--ink-soft);
 }
 
-.team-players {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+.lobby-seat[data-empty] {
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--cloth-lift);
 }
 
-.team-column .player-card {
-    padding: 10px 12px;
-    gap: 10px;
-}
-
-.team-column .player-avatar {
-    width: 34px;
-    height: 34px;
-}
-
-.host-badge {
-    margin-left: auto;
-    flex-shrink: 0;
-    font-size: 11px;
-    font-weight: 600;
-    color: #10b981;
-}
-
-.join-team-button {
-    background: rgba(16, 185, 129, 0.2);
-    border: 1px solid var(--border-medium);
-    border-radius: 8px;
-    padding: 10px;
-    color: var(--text-primary);
-    font-size: 14px;
+.lobby-seat[data-empty] .lobby-seat-name {
     font-weight: 500;
-    cursor: pointer;
-    transition: background 0.2s;
+    color: var(--print-soft);
+    white-space: normal;
 }
 
-.join-team-button:hover {
-    background: rgba(16, 185, 129, 0.3);
+.lobby-footer {
+    display: grid;
+    gap: 12px;
+    margin-top: auto;
 }
 
-.team-hint {
+.lobby-footer p:empty {
+    display: none;
+}
+
+.lobby-footer p {
+    font-weight: 700;
     text-align: center;
-    font-size: 13px;
-    color: var(--text-tertiary);
-    margin: 0 0 var(--spacing-sm);
 }
 
-.actions {
-    display: flex;
-    gap: 12px;
-    flex-direction: column;
-}
-
-.start-button {
-    border: none;
-    border-radius: 12px;
-    padding: 16px;
-    font-size: 16px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transition: all 0.2s;
-}
-
-.start-button.enabled {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    color: white;
-    cursor: pointer;
-    box-shadow: 0 10px 25px -5px var(--shadow-primary);
-}
-
-.start-button.disabled {
-    background: rgba(100, 100, 100, 0.3);
-    color: var(--text-tertiary);
-    cursor: not-allowed;
-    opacity: 0.5;
-}
-
-.leave-button {
-    background: rgba(239, 68, 68, 0.15);
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    border-radius: 12px;
-    padding: 14px;
-    color: #fca5a5;
-    font-size: 15px;
-    font-weight: 500;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transition: all 0.2s;
-}
-
-/* ---- Mobile: stack the teams, shrink padding, allow the card to scroll ---- */
-@media screen and (max-width: 600px) {
-    .lobby-container {
-        align-items: flex-start;
-        overflow-y: auto;
-        overflow-x: hidden;
-        padding: var(--spacing-sm) var(--spacing-xs);
+@media (min-width: 640px) {
+    .lobby {
+        padding-top: calc(40px + var(--safe-top));
     }
 
-    /* The blurred decorative circles add scroll overflow on small screens. */
-    .background-circle {
-        display: none;
+    .invite {
+        flex-wrap: nowrap;
     }
 
-    .lobby-card {
-        padding: var(--spacing-md) var(--spacing-sm);
-        border-radius: 18px;
+    .invite p {
+        flex: 1;
     }
 
-    .lobby-title {
-        font-size: 24px;
+    .invite .button {
+        flex: none;
     }
 
-    .teams-container {
-        flex-direction: column;
+    .teams {
+        gap: 28px;
     }
 }

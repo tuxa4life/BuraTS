@@ -1,38 +1,27 @@
 import { useEffect, useState } from 'react'
+import '../../styles/card.css'
 import '../../styles/status.css'
 
 type StatusScreenProps = {
     title: string
-    message: string
+    message?: string
     loading?: boolean
     action?: { label: string, onClick: () => void }
 }
 
-// Full-screen status card (connecting / joining / not found / server down),
-// styled to match the lobby/pause-overlay design language. With `loading` the
-// card fan bobs to signal activity; `action` renders a single ghost button.
+// Full-screen status (connecting / joining / not found / server down). While
+// loading, the three cards are dealt in a slow loop to signal activity.
 const StatusScreen = ({ title, message, loading = false, action }: StatusScreenProps) => (
-    <div className="status-container">
-        <div className="status-circle top" />
-        <div className="status-circle bottom" />
-
-        <div className="status-card">
-            <div className={`status-fan ${loading ? 'loading' : ''}`}>
-                <img src="/cards/back_light.png" alt="" />
-                <img src="/cards/back_light.png" alt="" />
-                <img src="/cards/back_light.png" alt="" />
-            </div>
-
-            <h2 className="status-title">{title}</h2>
-            <p className="status-message">{message}</p>
-
-            {action && (
-                <button className="status-button" onClick={action.onClick}>
-                    {action.label}
-                </button>
-            )}
+    <main className="cloth-page status" role="status">
+        <div className="status-cards" data-loading={loading || undefined} aria-hidden="true">
+            <span className="card-back" />
+            <span className="card-back" />
+            <span className="card-back" />
         </div>
-    </div>
+        <h1>{title}</h1>
+        {message && <p>{message}</p>}
+        {action && <button type="button" className="button button-primary" onClick={action.onClick}>{action.label}</button>}
+    </main>
 )
 
 // Renders `loading` until `timeoutMs` elapses, then `fallback` instead. State

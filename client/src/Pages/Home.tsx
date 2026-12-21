@@ -1,132 +1,123 @@
 import { useEffect, useState } from 'react'
-import { useUser } from '../Context/useUser'
-import { useSockets } from '../Context/useSockets'
 import { useNavigate } from 'react-router-dom'
 import '../styles/home.css'
-import Img from './Components/Img'
+import { useRooms, useSocketActions } from '../Context/useSockets'
+import { useUser } from '../Context/useUser'
+import LanguageToggle from '../i18n/LanguageToggle'
 import { useLanguage } from '../i18n/useLanguage'
+import type { Room } from '../types'
+import { gamePath, lobbyPath } from '../utils/paths'
+import Avatar from './Components/Avatar'
+
+// Same limits the server enforces: at most 14 characters, no whitespace.
+const cleanRoomID = (value: string): string => value.toLowerCase().replace(/\s/g, '').slice(0, 14)
+
+const NAME_STEMS = ['ezo', 'supra', 'magida', 'kozi', 'birja', 'aivani']
+const randomRoomID = (): string =>
+    `${NAME_STEMS[Math.floor(Math.random() * NAME_STEMS.length)]}-${Math.floor(100 + Math.random() * 900)}`
 
 const Home = () => {
-    const [roomId, setRoomId] = useState('')
+    const [name, setName] = useState('')
     const { user, logOut } = useUser()
-    const { rooms, joinRoom, getRooms } = useSockets()
+    const rooms = useRooms()
+    const { joinRoom, getRooms } = useSocketActions()
     const { t } = useLanguage()
     const navigate = useNavigate()
-    
+
     useEffect(() => {
         getRooms()
     }, [getRooms])
 
-    const handleCreateRoom = () => {
-        joinRoom(roomId, true)
-        setRoomId('')
-        navigate(`/lobby/${roomId}`)
+    if (!user) return null
+
+    const handleCreate = (e: React.FormEvent) => {
+        e.preventDefault()
+        const roomID = name || randomRoomID()
+        joinRoom(roomID, true)
+        navigate(lobbyPath(roomID))
     }
 
-    const handleRoomJoin = (roomID: string) => {
-        joinRoom(roomID)
-        navigate(`/lobby/${roomID}`)
-    }
-
-    // Rejoin a room the user already has a seat in. Started games drop straight
-    // back to the table; a (rare) lobby membership returns to the lobby.
-    const handleRejoin = (room: { id: string; started: boolean }) => {
+    // Started games drop straight back to the table, lobbies to the lobby.
+    const enter = (room: Room) => {
         joinRoom(room.id)
-        navigate(room.started ? `/game/${room.id}` : `/lobby/${room.id}`)
+        navigate(room.started ? gamePath(room.id) : lobbyPath(room.id))
     }
 
-    if (!user) {
-        return <div>{t('common.loading')}</div>
-    }
-
-    // "Your Games": rooms the user is seated in (typically a started game they
-    // stepped away from). "Available Rooms": open lobbies they aren't already in
-    // and that still have a free seat. Started games the user isn't part of are
-    // hidden — there's nothing to join there.
-    const myGames = rooms.filter((room) => room.players.some((p) => p.id === user.id))
-    const availableRooms = rooms.filter(
-        (room) => !room.started && room.playerCount < 4 && !room.players.some((p) => p.id === user.id)
-    )
+    // "Your games": rooms the user is seated in (typically a started game they
+    // stepped away from). "Open tables": lobbies they aren't in yet that still
+    // have a free seat. Other people's started games are hidden — there's
+    // nothing to join there.
+    const isMine = (room: Room) => room.players.some((p) => p.id === user.id)
+    const mine = rooms.filter(isMine)
+    const open = rooms.filter((room) => !room.started && room.playerCount < 4 && !isMine(room))
 
     return (
-        <div className="lobby-container">
-            <div className="lobby-content">
-                <div className="user-profile-header">
-                    <Img src={user.picture} alt={user.username} className="user-avatar" />
-                    <div>
-                        <h2 className="user-name">{user.username}</h2>
-                        <p className="user-id">ID: {user.id}</p>
-                    </div>
-                    <button className="logout-button" onClick={logOut}>{t('home.logOut')}</button>
-                </div>
+        <main className="cloth-page home">
+            <header className="home-header">
+                <Avatar src={user.picture} name={user.username} />
+                <h1>{user.username}</h1>
+                <LanguageToggle />
+                <button type="button" className="button button-quiet" onClick={logOut}>{t('home.logOut')}</button>
+            </header>
 
-                <div className="create-room-section">
-                    <h3 className="section-title">{t('home.createNewRoom')}</h3>
+            {mine.length > 0 && (
+                <section>
+                    <h2>{t('home.yourGames')}</h2>
+                    <ul className="tables">
+                        {mine.map((room) => <TableRow key={room.id} room={room} action={t('home.rejoin')} onEnter={enter} mine />)}
+                    </ul>
+                </section>
+            )}
 
-                    <div className="create-room-form">
-                        <input type="text" value={roomId} onChange={(e) => setRoomId(e.target.value.toLowerCase().replace(/\s/g, '').slice(0, 14))} placeholder={t('home.roomIdPlaceholder')} className="room-input" />
-                        <button onClick={handleCreateRoom} disabled={!roomId.trim()} className={`create-button ${!roomId.trim() ? 'disabled' : ''}`}>
-                            {t('home.createRoom')}
-                        </button>
-                    </div>
-                </div>
+            <section>
+                <h2>{t('home.newTable')}</h2>
+                <form className="new-table" onSubmit={handleCreate}>
+                    <label htmlFor="table-name">{t('home.roomIdLabel')}</label>
+                    <input
+                        id="table-name"
+                        className="field"
+                        value={name}
+                        onChange={(e) => setName(cleanRoomID(e.target.value))}
+                        aria-describedby="table-name-hint"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                    />
+                    <button type="submit" className="button button-primary">{t('home.createRoom')}</button>
+                    <p id="table-name-hint">{t('home.roomIdHint')}</p>
+                </form>
+            </section>
 
-                {myGames.length > 0 && (
-                    <div className="rooms-list-section">
-                        <h3 className="section-title">{t('home.yourGames', { count: myGames.length })}</h3>
-
-                        <div className="rooms-list">
-                            {myGames.map((room) => (
-                                <div key={room.id} className="room-card">
-                                    <div className="room-info">
-                                        <h4 className="room-name">{room.id}</h4>
-                                        <div className="room-players">
-                                            <span className="room-status">{room.started ? t('home.inProgress') : t('home.inLobby')}</span>
-                                            <span>
-                                                {room.playerCount} {room.playerCount === 1 ? t('common.player') : t('common.players')}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <button onClick={() => handleRejoin(room)} className="join-button rejoin-button">
-                                        {t('home.rejoin')}
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+            <section>
+                <h2>{t('home.openTables')}</h2>
+                {open.length > 0 ? (
+                    <ul className="tables">
+                        {open.map((room) => <TableRow key={room.id} room={room} action={t('home.joinRoom')} onEnter={enter} />)}
+                    </ul>
+                ) : (
+                    <p className="no-tables">{t('home.noRooms')}</p>
                 )}
+            </section>
+        </main>
+    )
+}
 
-                <div className="rooms-list-section">
-                    <h3 className="section-title">{t('home.availableRooms', { count: availableRooms.length })}</h3>
-
-                    <div className="rooms-list">
-                        {availableRooms.map((room) => (
-                            <div key={room.id} className="room-card">
-                                <div className="room-info">
-                                    <h4 className="room-name">{room.id}</h4>
-                                    <div className="room-players">
-                                        <span>
-                                            {room.playerCount} {room.playerCount === 1 ? t('common.player') : t('common.players')}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <button onClick={() => handleRoomJoin(room.id)} className="join-button">
-                                    {t('home.joinRoom')}
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-
-                    {availableRooms.length === 0 && (
-                        <div className="empty-state">
-                            <p>{t('home.noRooms')}</p>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </div>
+const TableRow = ({ room, action, onEnter, mine = false }: { room: Room, action: string, onEnter: (room: Room) => void, mine?: boolean }) => {
+    const { t } = useLanguage()
+    return (
+        <li>
+            <span className="table-name">
+                {room.id}
+                {mine && <small>{room.started ? t('home.inProgress') : t('home.inLobby')}</small>}
+            </span>
+            <span className="table-seats" role="img" aria-label={t('home.seats', { count: room.playerCount })}>
+                {Array.from({ length: 4 }, (_, i) => {
+                    const player = room.players[i]
+                    return player ? <Avatar key={player.id} src={player.picture} name={player.username} /> : <span key={i} className="avatar" data-empty />
+                })}
+            </span>
+            <button type="button" className={`button ${mine ? 'button-primary' : ''}`} onClick={() => onEnter(room)}>{action}</button>
+        </li>
     )
 }
 

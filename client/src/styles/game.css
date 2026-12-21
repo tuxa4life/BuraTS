@@ -1,819 +1,1189 @@
-/* =====================================================================
-   BASE / LARGE SCREENS — original "around the table" layout.
-   The structural wrappers added for the mobile layout are made
-   invisible here (display: contents) so the original absolutely
-   positioned layout behaves exactly as it did before.
-   ===================================================================== */
+/* The game table.
 
-.game-container {
-    width: 100vw;
-    height: 100dvh;
-    background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
-    position: relative;
+   Three shapes share one DOM:
+   - tall:  phones and tablets held upright (the base rules)
+   - short: phones on their side
+   - wide:  laptops and desktops
+
+   .table is a size container, so card sizes are worked out from the space the
+   cloth really has. --cw is the largest card that satisfies both limits: all
+   rows fit the height, and a side fan of five fits half the width while each
+   covered card still shows its 0.44-wide index strip. That is why four hands of
+   five always fit, whatever the screen. */
+
+.table-screen {
+    --bar: 52px;
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template: var(--bar) minmax(0, 1fr) auto / minmax(0, 1fr);
+    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+    background: var(--cloth);
     overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
 }
 
-.top-bar,
-.opponents-row,
-.table-felt,
-.felt,
-.hand-dock,
-.action-row {
-    display: contents;
+/* ---- Top bar ---- */
+
+.bar {
+    /* Above the dock, because the chat panel opens from in here. */
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 0 10px;
 }
 
-.leave-game-button {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    z-index: 200;
-    padding: 8px 16px;
-    background: rgba(0, 0, 0, 0.35);
-    color: var(--text-primary);
-    border: 1px solid var(--border-light);
+.bar-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.bar-tools {
+    display: flex;
+}
+
+.score {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 3px 6px;
+    line-height: 1;
+}
+
+.score-label {
+    font-size: 0.8125rem;
+    color: var(--print-soft);
+    white-space: nowrap;
+}
+
+.score-points {
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    animation: stamp 0.4s var(--ease-out);
+}
+
+/* Eleven beads to win. Round for us, diamond for them. */
+.score-pips {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 2px;
+}
+
+.score-pips i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--print-soft);
+    opacity: 0.4;
+}
+
+[data-side="them"] .score-pips i {
+    border-radius: 0;
+    transform: rotate(45deg) scale(0.85);
+}
+
+.score-pips i[data-on] {
+    background: var(--print);
+    opacity: 1;
+}
+
+.stake {
+    display: inline-grid;
+    place-items: center;
+    min-width: 40px;
+    height: 32px;
+    padding: 0 7px;
+    border: 2px solid var(--marigold);
     border-radius: 8px;
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s;
+    color: var(--marigold);
+    font-weight: 700;
+    line-height: 1;
 }
 
-.leave-game-button:hover {
-    background: rgba(0, 0, 0, 0.55);
+.stake[data-raised] {
+    background: var(--marigold);
+    color: var(--ink);
+    animation: stamp 0.45s var(--ease-out);
 }
 
-.player-bubble {
-    position: absolute;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid var(--border-light);
-    border-radius: 12px;
-    padding: 14px 16px;
+@keyframes stamp {
+    from { transform: scale(1.7); }
 }
 
-.player-bubble.active {
-    border: 4px #ef4444 solid;
-    box-shadow: 0 0 20px rgba(239, 68, 68, 0.5);
-}
-
-.player-bubble.top {
-    top: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.player-bubble.left {
-    top: 50%;
-    left: 20px;
-    transform: translateY(-50%);
-}
-
-.player-bubble.right {
-    top: 50%;
-    right: 20px;
-    transform: translateY(-50%);
-}
-
-.player-bubble.bottom {
-    display: none;
-}
-
-.player-bubble-avatar {
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    border: 3px solid transparent;
-    transition: border-color 0.3s;
-    background: var(--bg-circle);
+.trump {
     display: flex;
     align-items: center;
-    justify-content: center;
-    color: var(--text-primary);
-    font-size: 24px;
-    font-weight: 600;
-}
-
-.player-bubble-avatar img {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.player-bubble-username {
-    color: var(--text-primary);
-    font-size: 14px;
-    font-weight: 600;
-    text-shadow: 0 2px 4px var(--shadow-dark);
-}
-
-.card-selection {
-    /* Approx rendered card width (cards are 0.712 aspect; 0.72 overestimates
-       slightly so the hand always fits). Used for the overlap math below. */
-    --card-w: calc(min(20vh, 180px) * 0.72);
-    position: absolute;
-    bottom: 2vh;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 90%;
-    max-width: 800px;
-    display: flex;
-    justify-content: center;
-    align-items: flex-end;
-    height: 20vh;
-    min-height: 120px;
-}
-
-.card-selection img {
-    height: 100%;
-    max-height: 180px;
-    cursor: pointer;
-    transition: 0.2s all;
-    position: relative;
-    border: 1px solid rgba(0, 0, 0, 0.35);
-    border-radius: 6px;
-}
-
-/* Spread the cards with a small gap when they fit; overlap them just enough
-   to stay on screen when they don't. */
-.card-selection img:not(:first-child) {
-    margin-left: min(6px, calc((100% - var(--count, 6) * var(--card-w)) / (var(--count, 6) - 1)));
-}
-
-.card-selection img.selected {
-    transform: translateY(-5vh);
-}
-
-.play-button {
-    position: absolute;
-    bottom: 32vh;
-    left: 50%;
-    transform: translateX(-50%) scale(0);
-    opacity: 0;
-    transition: all 0.3s ease;
-    padding: 16px 48px;
-    background: transparent;
-    border: 2px solid var(--text-primary);
-    color: var(--text-primary);
-    font-size: 18px;
+    gap: 6px;
     font-weight: 700;
-    border-radius: 10px;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.play-button.visible {
-    transform: translateX(-50%) scale(1);
-    opacity: 1;
-}
-
-.play-button:hover {
-    background: var(--text-primary);
-    color: var(--primary-end);
-    box-shadow: 0 8px 24px var(--shadow-primary);
-    transform: translateX(-50%) scale(1.05);
-}
-
-.multiplier-button {
-    position: absolute;
-    bottom: 10vh;
-    right: 15vw;
-    transform: scale(0);
-    opacity: 0;
-    transition: all 0.3s ease;
-    padding: 16px 48px;
-    background: transparent;
-    border: 2px solid var(--text-primary);
-    color: var(--text-primary);
-    font-size: 18px;
-    font-weight: 700;
-    border-radius: 10px;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.multiplier-button.visible {
-    transform: scale(1);
-    opacity: 1;
-}
-
-.multiplier-button:hover {
-    background: var(--text-primary);
-    color: var(--primary-end);
-    box-shadow: 0 8px 24px var(--shadow-primary);
-    transform: scale(1.05);
-}
-
-.deck-container {
-    position: absolute;
-    bottom: 10vh;
-    left: 20vh;
-    width: 15vh;
-    height: 15vh;
-    min-width: 100px;
-    min-height: 100px;
-}
-
-.deck-container img {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-
-.back-card {
-    z-index: 2;
 }
 
 .trump-card {
-    z-index: 1;
-    top: 50%;
-    left: 50%;
-    transform: translateX(40%) rotate(90deg);
-}
-
-.deck-count {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 3;
-    min-width: 60px;
-    min-height: 60px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
-    font-weight: 800;
-    border-radius: 50%;
-    background-color: rgba(0, 0, 0, 0.7);
-    color: white;
+    gap: 2px;
+    min-width: 32px;
+    height: 34px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: #fff;
+    box-shadow: 0 0 0 2px var(--marigold);
+    font-size: 1.0625rem;
+    line-height: 1;
 }
 
-.clipped {
-    clip-path: circle(9% at 50% 50%);
-    transform: scale(3);
+.trump-card svg {
+    width: 17px;
+    height: 17px;
 }
 
-.scoreboard {
+/* Reads as a small stack of cards with the number left in it. */
+.trump-count {
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 34px;
+    padding: 0 4px;
+    border: 2px solid var(--print);
+    border-radius: 5px;
+    background: var(--cloth-deep);
+    box-shadow: 2px 1px 0 -1px var(--cloth), 3px 1px 0 0 var(--print-soft);
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- The cloth ---- */
+
+.table {
+    --place: 30px;
+    position: relative;
+    container-type: size;
+    display: grid;
+    grid-template: "top top" auto "left right" auto "bottom bottom" auto / 1fr 1fr;
+    align-content: space-evenly;
+    justify-items: center;
+}
+
+/* Printed border and medallion, underneath everything. */
+.table::before,
+.table::after {
+    content: "";
     position: absolute;
-    top: 20px;
-    left: 20px;
-    background: var(--bg-white-transparent);
-    backdrop-filter: blur(10px);
-    border-radius: 12px;
-    padding: 16px;
-    border: 1px solid var(--border-light);
-    box-shadow: 0 4px 12px var(--shadow-dark);
-    z-index: 100;
+    z-index: -1;
+    pointer-events: none;
 }
 
-.scoreboard h3 {
-    color: var(--text-primary);
-    font-size: 14px;
-    font-weight: 600;
-    margin-bottom: 12px;
-    text-transform: uppercase;
-    text-decoration: underline;
-    letter-spacing: 0.5px;
+.table::before {
+    inset: 0 4px;
+    border: 14px solid transparent;
+    border-image: url("../assets/border.svg") 24 / 14px round;
+    opacity: 0.5;
 }
 
-.team-score {
+.table::after {
+    inset: 0;
+    margin: auto;
+    width: min(78%, 420px);
+    max-height: 94%;
+    aspect-ratio: 1;
+    background: url("../assets/medallion.svg") center / contain no-repeat;
+    opacity: 0.13;
+    transition: opacity 0.6s;
+}
+
+/* With no cards on it, the print may show properly. */
+.table[data-empty]::after {
+    opacity: 0.3;
+}
+
+.table {
+    isolation: isolate;
+}
+
+.seat {
+    --cw: min(calc((100cqh - 2 * var(--place) - 34px) / 4.2), calc((50cqw - 14px) / 2.76), 112px);
+    --room: calc(100cqw - 24px);
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
     align-items: center;
-    margin-bottom: 8px;
-    color: var(--text-secondary);
-    font-size: 14px;
+    gap: 4px;
+    min-width: 0;
 }
 
-.team-score:last-child {
-    margin-bottom: 0;
+.seat[data-position="top"] { grid-area: top; }
+.seat[data-position="left"] { grid-area: left; }
+.seat[data-position="right"] { grid-area: right; }
+.seat[data-position="bottom"] { grid-area: bottom; }
+
+.seat[data-position="left"],
+.seat[data-position="right"] {
+    --room: calc(50cqw - 14px);
 }
 
-.team-name {
-    font-weight: 500;
+.fan {
+    --step: min(calc(var(--cw) * 1.05), calc((var(--room) - var(--cw)) / max(1, var(--n) - 1)));
+    display: flex;
+    height: calc(var(--cw) * 1.4);
+    transition: transform 0.35s 0.45s var(--ease-out);
 }
 
-.team-points {
-    font-weight: 700;
-    color: var(--text-primary);
-    margin-left: 10vw;
+.fan .card + .card {
+    margin-left: calc(var(--step) - var(--cw));
 }
 
-.played-cards {
+/* Once all four hands are down, the losing three step back. The short delay
+   lets the last cards land first. */
+.fan .card::after {
+    content: "";
     position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--cloth-deep);
+    opacity: 0;
+    transition: opacity 0.25s 0.45s;
+}
+
+.seat[data-result="lost"] .card::after {
+    opacity: 0.52;
+}
+
+.seat[data-result="won"] {
     z-index: 2;
 }
 
-.played-cards img {
-    height: 15vh;
-    max-height: 140px;
-    min-height: 80px;
-    margin: 0 2px;
+.seat[data-result="won"] .fan {
+    transform: scale(1.035);
 }
 
-.played-cards.bottom {
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, 80%);
+/* Side fans reach the screen edge, so they grow towards the middle. */
+.seat[data-position="left"] .fan {
+    transform-origin: 0 50%;
 }
 
-.played-cards.top {
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -180%);
+.seat[data-position="right"] .fan {
+    transform-origin: 100% 50%;
 }
 
-.played-cards.left {
-    left: 50%;
-    top: 50%;
-    transform: translate(-120%, -50%);
-}
+/* ---- Places: who sits there ---- */
 
-.played-cards.right {
-    left: 50%;
-    top: 50%;
-    transform: translate(20%, -50%);
-}
-
-.game-message {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    font-size: 24px;
-    font-weight: 700;
-    color: white;
-}
-
-/* Tablet refinements for the original layout (large screens only). */
-@media screen and (min-width: 769px) and (max-width: 1024px) {
-    .player-bubble {
-        padding: 10px 12px;
-        gap: 6px;
-    }
-
-    .player-bubble-avatar {
-        width: 50px;
-        height: 50px;
-        font-size: 20px;
-    }
-
-    .player-bubble-username {
-        font-size: 12px;
-    }
-
-    .play-button {
-        bottom: 28vh;
-        padding: 12px 36px;
-        font-size: 16px;
-    }
-
-    .multiplier-button {
-        bottom: 8vh;
-        right: 10vw;
-        padding: 10px 24px;
-        font-size: 16px;
-        transform: scale(1.2);
-    }
-
-    .multiplier-button:hover {
-        transform: scale(1.25);
-    }
-
-    .deck-container {
-        bottom: 8vh;
-        left: 10vw;
-        width: 12vh;
-        height: 12vh;
-        min-width: 80px;
-        min-height: 80px;
-    }
-
-    .deck-count {
-        min-width: 50px;
-        min-height: 50px;
-        font-size: 20px;
-    }
-
-    .scoreboard {
-        top: 15px;
-        left: 15px;
-        padding: 12px;
-    }
-
-    .team-points {
-        margin-left: 5vw;
-    }
-
-    .played-cards img {
-        height: 12vh;
-        max-height: 120px;
-        min-height: 70px;
-    }
-
-    .played-cards.left {
-        transform: translate(-105%, -50%);
-    }
-
-    .played-cards.right {
-        transform: translate(5%, -50%);
-    }
-}
-
-/* Landscape, short large screens — original adjustments. */
-@media screen and (min-width: 769px) and (max-height: 500px) and (orientation: landscape) {
-    .card-selection {
-        bottom: 1vh;
-        height: 25vh;
-        min-height: 70px;
-    }
-
-    .play-button {
-        bottom: 35vh;
-    }
-
-    .multiplier-button {
-        bottom: 12vh;
-    }
-
-    .deck-container {
-        bottom: 12vh;
-    }
-
-    .played-cards img {
-        height: 18vh;
-    }
-}
-
-/* =====================================================================
-   MOBILE (<= 768px) — zoned layout: opponents across the top,
-   a centered table, and a docked, fanned hand.
-   ===================================================================== */
-@media screen and (max-width: 768px) {
-    .game-container {
-        display: flex;
-        flex-direction: column;
-        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    }
-
-    /* ---- Top bar ---- */
-    .top-bar {
-        display: flex;
-        align-items: flex-start;
-        gap: 12px;
-        padding: 12px 14px 0;
-        flex-shrink: 0;
-    }
-
-    .opponents-row {
-        display: flex;
-        flex: 1;
-        justify-content: space-around;
-        align-items: flex-start;
-        gap: 8px;
-        min-width: 0;
-    }
-
-    .player-bubble,
-    .player-bubble.top,
-    .player-bubble.left,
-    .player-bubble.right {
-        position: static;
-        transform: none;
-        top: auto;
-        left: auto;
-        right: auto;
-        padding: 8px 10px;
-        gap: 6px;
-        min-width: 0;
-    }
-
-    .player-bubble.active {
-        border: 3px #ef4444 solid;
-        box-shadow: none;
-    }
-
-    .player-bubble-avatar {
-        width: clamp(34px, 11vw, 56px);
-        height: clamp(34px, 11vw, 56px);
-        border: none;
-        font-size: clamp(16px, 5vw, 22px);
-    }
-
-    .player-bubble-username {
-        font-size: clamp(10px, 3vw, 14px);
-        max-width: clamp(56px, 22vw, 120px);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    /* ---- Scoreboard chip ---- */
-    .scoreboard {
-        position: static;
-        flex-shrink: 0;
-        padding: 10px 12px;
-    }
-
-    .scoreboard h3 {
-        font-size: clamp(10px, 2.6vw, 13px);
-        margin-bottom: 8px;
-    }
-
-    .team-score {
-        font-size: clamp(10px, 2.6vw, 13px);
-        gap: 12px;
-        margin-bottom: 6px;
-    }
-
-    .team-points {
-        margin-left: 0;
-    }
-
-    /* ---- Central table (no felt surface / shadow) ---- */
-    .table-felt {
-        display: flex;
-        position: relative;
-        flex: 1;
-        min-height: 0;
-        align-items: center;
-        justify-content: center;
-        padding: 8px;
-    }
-
-    .felt {
-        display: block;
-        position: relative;
-        width: min(94vw, 560px);
-        height: 100%;
-        max-height: 520px;
-    }
-
-    .played-cards img {
-        height: clamp(58px, 12vh, 120px);
-        min-height: 0;
-        margin: 0 2px;
-    }
-
-    /* Count-aware overlap (fed by --played-overlap) so many cards stay on screen. */
-    .played-cards img:not(:first-child) {
-        margin-left: calc(2px - var(--played-overlap, 0px));
-    }
-
-    .played-cards.bottom {
-        top: auto;
-        bottom: 4%;
-        left: 50%;
-        transform: translateX(-50%);
-    }
-
-    .played-cards.top {
-        top: 4%;
-        left: 50%;
-        transform: translateX(-50%);
-    }
-
-    .played-cards.left {
-        left: 2%;
-        top: 50%;
-        transform: translateY(-50%);
-    }
-
-    .played-cards.right {
-        left: auto;
-        right: 2%;
-        top: 50%;
-        transform: translateY(-50%);
-    }
-
-    /* ---- Draw pile: horizontal trump + count, no back card ---- */
-    .deck-container {
-        bottom: 6%;
-        left: 4%;
-        width: clamp(60px, 17vw, 88px);
-        height: clamp(84px, 24vw, 124px);
-        min-width: 0;
-        min-height: 0;
-    }
-
-    .deck-container .back-card {
-        display: none;
-    }
-
-    /* Trump stands upright; the remaining-deck count sits on top of it. */
-    .deck-container .trump-card {
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        transform: none;
-    }
-
-    .deck-count {
-        min-width: 0;
-        min-height: 0;
-        width: clamp(30px, 9vw, 46px);
-        height: clamp(30px, 9vw, 46px);
-        font-size: clamp(13px, 4vw, 20px);
-    }
-
-    /* ---- Hand dock ---- */
-    .hand-dock {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-        padding: 0 8px 10px;
-        flex-shrink: 0;
-    }
-
-    .action-row {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 16px;
-        /* Reserve space so the hand doesn't jump when controls appear. */
-        min-height: clamp(42px, 7vh, 56px);
-    }
-
-    .play-button,
-    .multiplier-button {
-        position: static;
-        bottom: auto;
-        right: auto;
-        left: auto;
-        transform: scale(0);
-        padding: clamp(10px, 1.6vh, 16px) clamp(26px, 7vw, 48px);
-        font-size: clamp(14px, 4vw, 18px);
-    }
-
-    .play-button.visible,
-    .multiplier-button.visible {
-        transform: scale(1);
-    }
-
-    .play-button.visible:hover,
-    .multiplier-button.visible:hover {
-        transform: scale(1.05);
-    }
-
-    .card-selection {
-        --card-w: calc(clamp(96px, 19vh, 168px) * 0.72);
-        position: static;
-        transform: none;
-        bottom: auto;
-        left: auto;
-        width: 100%;
-        max-width: 760px;
-        height: clamp(96px, 19vh, 168px);
-        min-height: 0;
-    }
-}
-
-/* Mobile landscape — keep the hand from overflowing on short screens. */
-@media screen and (max-width: 768px) and (max-height: 520px) and (orientation: landscape) {
-    .card-selection {
-        height: clamp(70px, 32vh, 130px);
-    }
-
-    .felt {
-        max-height: none;
-    }
-}
-
-/* =====================================================================
-   Overlays (pause / davi / game over) — unchanged.
-   ===================================================================== */
-.pause-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
+.place {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: center;
-    background: rgba(6, 78, 59, 0.55);
-    backdrop-filter: blur(6px);
+    gap: 6px;
+    max-width: calc(var(--room) - 8px);
+    height: calc(var(--place) - 4px);
+    padding: 0 8px 0 3px;
+    border-radius: 14px;
+    background: var(--cloth);
+    box-shadow: inset 0 0 0 1.5px var(--print-soft);
+    font-size: 0.875rem;
+    line-height: 1;
+    transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
-.pause-card {
-    background: var(--bg-white-transparent);
-    color: var(--text-primary);
-    padding: var(--spacing-lg) var(--spacing-xl);
-    border: 1px solid var(--border-medium);
-    border-radius: var(--card-border-radius);
-    text-align: center;
-    width: 90vw;
-    max-width: var(--card-max-width);
-    box-shadow: 0 24px 60px var(--shadow-dark), 0 0 40px var(--shadow-primary);
+.place .avatar {
+    font-size: 20px;
 }
 
-.pause-card h2 {
-    margin: 0 0 var(--spacing-xs);
-    font-size: 1.8rem;
-    color: var(--text-primary);
-}
-
-.pause-card p {
-    margin: 0;
-    color: var(--text-secondary);
-}
-
-.pause-countdown {
-    font-size: 3.25rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    margin: var(--spacing-sm) 0;
-    color: var(--text-primary);
-    text-shadow: 0 0 18px var(--shadow-primary);
-}
-
-.pause-note {
-    margin-top: var(--spacing-xs) !important;
-    font-size: 0.85rem;
-    color: var(--text-tertiary) !important;
-}
-
-.davi-card h2 {
-    font-size: 1.5rem;
+.place-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     line-height: 1.4;
 }
 
-.davi-word {
-    font-style: italic;
-    text-transform: capitalize;
+.place[data-active],
+.seat[data-result="won"] .place {
+    background: var(--print);
+    box-shadow: 0 0 0 1.5px var(--print), 0 4px 14px rgb(4 20 12 / 0.4);
+    color: var(--ink);
+    font-weight: 700;
 }
 
-.gameover-scores {
+.seat[data-result="won"] .place {
+    transition-delay: 0.45s;
+}
+
+.place[data-away] {
+    opacity: 0.5;
+}
+
+/* Cards still held: one card back and the number of them. */
+.place-hand {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.place-hand i {
+    width: 11px;
+    height: 15px;
+    border: 2px solid var(--print-soft);
+    border-radius: 2.5px;
+    background: var(--print-soft);
+    box-shadow: inset 0 0 0 1px var(--cloth);
+}
+
+.place[data-active] .place-hand i,
+.seat[data-result="won"] .place-hand i {
+    border-color: var(--cloth);
+    background: var(--cloth);
+    box-shadow: inset 0 0 0 1px var(--print);
+}
+
+.bubble {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 6px);
+    left: 50%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    width: max-content;
+    max-width: min(210px, 46vw);
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--print);
+    color: var(--ink);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    box-shadow: var(--shadow);
+    transform: translateX(-50%);
+    animation: bubble-in 0.25s var(--ease-out);
+}
+
+@keyframes bubble-in {
+    from { opacity: 0; transform: translate(-50%, -6px) scale(0.92); }
+}
+
+/* ---- Deck in the middle: wide tables only ---- */
+
+.deck {
+    display: none;
+}
+
+/* ---- Pause ---- */
+
+.pause {
+    position: absolute;
+    z-index: 9;
+    inset: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin: var(--spacing-md) 0;
-}
-
-.gameover-team {
-    display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: var(--spacing-md);
-    padding: 10px 14px;
-    border: 1px solid var(--border-medium);
-    border-radius: 8px;
-    color: var(--text-secondary);
-}
-
-.gameover-team-names {
-    font-weight: 500;
-}
-
-.gameover-team-points {
-    font-weight: 700;
-    color: var(--text-primary);
-    font-size: 1.2rem;
-}
-
-.davi-actions {
-    display: flex;
-    gap: var(--spacing-xs);
-    justify-content: center;
-    flex-wrap: wrap;
-    margin-top: var(--spacing-md);
-}
-
-.davi-button {
+    justify-content: safe center;
+    gap: 6px;
     padding: 12px 24px;
-    border-radius: 8px;
-    border: 1px solid var(--border-medium);
-    background: transparent;
-    color: var(--text-primary);
+    background: var(--cloth-deep);
+    text-align: center;
+    overflow-y: auto;
+}
+
+.pause h2 {
+    font-size: 1.5rem;
+}
+
+.pause-clock {
+    font-size: 3.25rem;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.pause-note {
+    max-width: 36ch;
+    font-size: 0.9375rem;
+    color: var(--print-soft);
+}
+
+/* ---- Dock: what is asked of me, and my cards ---- */
+
+.dock {
+    --cw: min(calc((100vw - 20px) / 3.8), 17dvh, 124px);
+    --room: calc(100vw - 20px);
+    position: relative;
+    z-index: 4;
+    display: grid;
+    grid-template: "status actions" minmax(52px, auto) "hand hand" auto / minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    padding: 0 10px calc(8px + var(--safe-bottom));
+}
+
+.dock-status {
+    grid-area: status;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.dock-status strong {
+    font-size: 1.0625rem;
+    text-wrap: balance;
+}
+
+.dock-status span {
+    font-size: 0.875rem;
+    color: var(--print-soft);
+}
+
+/* My move: the label flips to solid print, exactly like the others' do. */
+.dock-status[data-active] {
+    justify-self: start;
+    padding: 5px 12px;
+    border-radius: var(--radius);
+    background: var(--print);
+    color: var(--ink);
+}
+
+.dock-status[data-active] span:not(.stake) {
+    color: var(--ink-soft);
+}
+
+/* ---- Davi offer: takes over the status line and the buttons ---- */
+
+.dock[data-offer] {
+    grid-template: "status" auto "actions" auto "hand" auto / minmax(0, 1fr);
+    row-gap: 8px;
+}
+
+.dock .offer {
+    justify-self: stretch;
+    gap: 2px;
+    animation: rise 0.32s var(--ease-out);
+}
+
+.offer .stake {
+    height: 26px;
+    margin-left: 2px;
+}
+
+.offer-actions {
+    grid-area: actions;
+    display: flex;
+    gap: 8px;
+    animation: rise 0.32s 0.06s var(--ease-out) backwards;
+}
+
+.offer-actions .button {
+    flex: 1 1 auto;
+    min-height: 46px;
+    padding-inline: 8px;
+}
+
+@keyframes rise {
+    from { transform: translateY(24px); opacity: 0; }
+}
+
+.dock-actions {
+    grid-area: actions;
+    display: flex;
+    gap: 8px;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.18s, transform 0.25s var(--ease-out);
+}
+
+.dock-actions[data-shown] {
+    opacity: 1;
+    transform: none;
+}
+
+/* Out of the flow, so the status line gets the full width between turns. */
+.dock-actions:not([data-shown]) {
+    position: absolute;
+    right: 0;
+    pointer-events: none;
+}
+
+.dock-actions .button {
+    min-height: 46px;
+    padding-inline: 14px;
+    white-space: nowrap;
+}
+
+.dock-actions .button-primary {
+    min-width: 88px;
+}
+
+.button-bura {
+    background: var(--marigold);
+    border-color: var(--marigold);
+}
+
+.hand {
+    --step: min(calc(var(--cw) * 1.05), calc((var(--room) - var(--cw)) / max(1, var(--n) - 1)));
+    grid-area: hand;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: calc(var(--cw) * 1.4 + 16px);
+}
+
+.hand button {
+    flex: none;
+    border-radius: calc(var(--cw) * 0.085);
+}
+
+.hand button + button {
+    margin-left: calc(var(--step) - var(--cw));
+}
+
+.hand button:focus-visible {
+    z-index: 1;
+}
+
+.hand button:focus-visible {
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--ink);
+}
+
+/* The card moves, its button does not, so a tap near the edge stays put. */
+.hand .card {
+    transition: translate 0.2s var(--ease-out), box-shadow 0.2s;
+}
+
+.hand [aria-pressed="true"] .card {
+    translate: 0 -14px;
+    /* Not marigold: that ring means trump. */
+    box-shadow: 0 0 0 2px var(--cloth-deep), 0 0 0 5px var(--print-soft);
+}
+
+@media (hover: hover) {
+    .hand button:hover .card {
+        translate: 0 -5px;
+    }
+
+    .hand [aria-pressed="true"]:hover .card {
+        translate: 0 -14px;
+    }
+}
+
+/* ---- Round results: the whole dock turns to reversed print ---- */
+
+.banner {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 100%;
+    padding: 12px 16px calc(12px + var(--safe-bottom));
+    background: var(--cloth-deep);
+    text-align: center;
+    line-height: 1.25;
+    animation: unroll 0.45s 0.15s var(--ease-out) backwards;
+}
+
+/* Solid print is for the side that won. */
+.banner[data-won] {
+    background: var(--print);
+    color: var(--ink);
+}
+
+.banner strong {
+    font-size: 1.375rem;
+    text-wrap: balance;
+}
+
+.banner-score {
+    display: inline-block;
+    padding: 1px 9px;
+    border-radius: 7px;
+    background: var(--marigold);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes unroll {
+    from { clip-path: inset(0 50%); }
+    to { clip-path: inset(0 0); }
+}
+
+.banner[data-kind="bura"] {
+    background: var(--marigold);
+    color: var(--ink);
+    animation-duration: 0.7s;
+}
+
+.banner[data-kind="bura"] .banner-score {
+    background: var(--ink);
+    color: var(--marigold);
+}
+
+.banner-shout {
+    font-size: clamp(3rem, min(19vw, 10dvh), 6rem);
+    font-weight: 700;
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    animation: shout 0.7s 0.2s var(--ease-out) backwards;
+}
+
+@keyframes shout {
+    from { transform: scale(2.2) rotate(-6deg); opacity: 0; }
+}
+
+/* ---- Menu ---- */
+
+.setting {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 52px;
+    text-align: left;
+}
+
+.setting > span:nth-child(2) {
+    flex: 1;
+}
+
+.switch {
+    position: relative;
+    width: 48px;
+    height: 28px;
+    border: 2px solid var(--print-soft);
+    border-radius: 14px;
+    transition: background-color 0.18s, border-color 0.18s;
+}
+
+.switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--print-soft);
+    transition: transform 0.22s var(--ease-out), background-color 0.18s;
+}
+
+[aria-checked="true"] > .switch {
+    background: var(--print);
+    border-color: var(--print);
+}
+
+[aria-checked="true"] > .switch::after {
+    background: var(--cloth);
+    transform: translateX(20px);
+}
+
+.card-order {
+    margin-top: 16px;
+}
+
+.card-order h3 {
+    margin-bottom: 8px;
     font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s;
 }
 
-.davi-button:hover {
-    background: rgba(16, 185, 129, 0.2);
+.card-order ol {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 4px;
 }
 
-.davi-button.raise {
-    text-transform: capitalize;
-    font-style: italic;
+.card-order li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 0 6px;
+    border-radius: 5px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1;
 }
 
-.davi-button.decline {
-    border-color: rgba(239, 68, 68, 0.3);
-    color: #fca5a5;
+.card-order small {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ink-soft);
 }
 
-.davi-button.decline:hover {
-    background: rgba(239, 68, 68, 0.15);
+.card-order p {
+    margin-top: 8px;
+    font-size: 0.875rem;
+    color: var(--print-soft);
+}
+
+.leave {
+    display: grid;
+    gap: 18px;
+    margin-top: 24px;
+}
+
+.leave-option {
+    display: grid;
+    gap: 8px;
+}
+
+.leave-option p {
+    font-size: 0.9375rem;
+}
+
+.leave-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.leave-confirm .button {
+    flex: 1 1 auto;
+}
+
+/* ---- Game over ---- */
+
+.game-over {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    gap: 24px;
+    max-width: 480px;
+    margin-inline: auto;
+}
+
+/* The cloth's centre, laid out for the winners. */
+.game-over::before {
+    content: "";
+    align-self: center;
+    width: min(64vw, 36dvh);
+    aspect-ratio: 1;
+    background: url("../assets/medallion.svg") center / contain no-repeat;
+    opacity: 0.3;
+}
+
+.game-over[data-won]::before {
+    opacity: 1;
+    animation: medallion-turn 1.6s var(--ease-out);
+}
+
+@keyframes medallion-turn {
+    from { transform: rotate(-70deg) scale(0.7); opacity: 0; }
+}
+
+.game-over h1 {
+    font-size: 2rem;
+    text-align: center;
+}
+
+.final-scores {
+    display: grid;
+    gap: 10px;
+}
+
+.final-scores li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 14px 18px;
+    border-radius: var(--radius);
+    background: var(--cloth-deep);
+}
+
+.final-scores li[data-winner] {
+    background: var(--print);
+    color: var(--ink);
+}
+
+.final-names {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.final-points {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.final-scores .score-pips {
+    gap: 5px;
+}
+
+.final-scores .score-pips i {
+    width: 8px;
+    height: 8px;
+}
+
+.final-scores [data-winner] .score-pips i {
+    background: var(--cloth);
+}
+
+@media (orientation: landscape) and (max-height: 559px) {
+    .game-over {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        align-content: center;
+        gap: 12px 32px;
+        max-width: 820px;
+    }
+
+    .game-over::before {
+        grid-row: 1 / span 3;
+        width: 100%;
+    }
+
+    .game-over h1 {
+        font-size: 1.5rem;
+        text-align: left;
+    }
+
+    .final-scores li {
+        padding-block: 8px;
+    }
+}
+
+/* ---- Narrow phones ---- */
+
+@media (max-width: 374px) and (orientation: portrait) {
+    .bar {
+        padding: 0 0 0 8px;
+    }
+
+    .bar-info {
+        gap: 8px;
+    }
+
+    .dock-status[data-active] {
+        padding-inline: 9px;
+    }
+
+    .dock-status strong {
+        font-size: 0.9375rem;
+    }
+
+    .dock-actions .button {
+        padding-inline: 10px;
+    }
+
+    .dock-actions .button-primary {
+        min-width: 76px;
+    }
+}
+
+/* Where width is scarce the score stacks: label above, points below. */
+@media (max-width: 374px) and (orientation: portrait), (orientation: landscape) and (max-height: 559px) {
+    .score {
+        grid-template-columns: auto;
+        justify-items: center;
+    }
+
+    .score-label {
+        font-size: 0.75rem;
+    }
+
+    .score .score-pips {
+        display: none;
+    }
+}
+
+/* ---- Short: a phone on its side ----
+   The bar floats over the outer columns, where the side players only need the
+   lower part: score and stake on the left, trump and buttons on the right. The
+   dock becomes one row: status, hand, buttons. */
+
+@media (orientation: landscape) and (max-height: 559px) {
+    .table-screen {
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+        padding-top: max(4px, var(--safe-top));
+    }
+
+    .bar {
+        position: absolute;
+        top: max(2px, var(--safe-top));
+        left: var(--safe-left);
+        right: var(--safe-right);
+        height: 48px;
+        pointer-events: none;
+    }
+
+    .bar-info,
+    .bar-tools {
+        display: contents;
+    }
+
+    .bar {
+        gap: 10px;
+    }
+
+    .bar .trump {
+        margin-left: auto;
+    }
+
+    .bar .icon-button {
+        margin-left: -6px;
+        pointer-events: auto;
+    }
+
+    .table {
+        grid-template: "left top right" auto "left bottom right" auto / 1fr 1fr 1fr;
+        align-content: space-evenly;
+    }
+
+    /* The bar would sit right on top of the printed edge. */
+    .table::before {
+        display: none;
+    }
+
+    .table::after {
+        width: 34%;
+    }
+
+    .seat,
+    .seat[data-position="left"],
+    .seat[data-position="right"] {
+        --room: calc(33.33cqw - 16px);
+        --cw: min(calc((100cqh - var(--place) - 18px) / 2.8), calc((33.33cqw - 16px) / 2.76), 104px);
+    }
+
+    .seat[data-position="left"],
+    .seat[data-position="right"] {
+        align-self: end;
+        padding-bottom: 6px;
+    }
+
+    .dock {
+        --cw: min(19dvh, 11.5vw, 100px);
+        --room: calc(var(--cw) * 4.6);
+        grid-template: "status hand actions" auto / minmax(0, 1fr) calc(var(--cw) * 4.6) minmax(0, 1fr);
+        padding-bottom: max(6px, var(--safe-bottom));
+    }
+
+    .hand {
+        height: calc(var(--cw) * 1.4 + 12px);
+    }
+
+    .dock[data-offer] {
+        grid-template: "status hand actions" auto / minmax(0, 1fr) calc(var(--cw) * 4.6) minmax(0, 1fr);
+    }
+
+    .offer-actions {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .offer-actions .button {
+        min-height: 42px;
+    }
+
+    .dock-status {
+        margin-left: 4px;
+    }
+
+    .dock-actions {
+        justify-content: flex-end;
+        justify-self: end;
+    }
+
+    /* The dock is low here, so the result runs along it instead of stacking. */
+    .banner {
+        flex-flow: row wrap;
+        gap: 4px 18px;
+    }
+
+    .pause {
+        gap: 2px;
+    }
+
+    .pause-clock {
+        font-size: 2.25rem;
+    }
+}
+
+/* Two columns do not fit three buttons on the narrowest side-on phones. */
+@media (orientation: landscape) and (max-height: 559px) and (max-width: 700px) {
+    .dock-actions {
+        flex-direction: column-reverse;
+        gap: 6px;
+    }
+
+    .dock-actions .button {
+        min-height: 40px;
+    }
+}
+
+/* ---- Wide: laptops and desktops ---- */
+
+@media (min-aspect-ratio: 5 / 4) and (min-height: 560px) {
+    .table-screen {
+        --bar: 64px;
+    }
+
+    .bar {
+        padding-inline: 20px 14px;
+    }
+
+    .bar-info {
+        gap: 24px;
+    }
+
+    .score-label {
+        font-size: 0.9375rem;
+    }
+
+    .score-points {
+        font-size: 1.5rem;
+    }
+
+    .score-pips i {
+        width: 6px;
+        height: 6px;
+    }
+
+    .table {
+        --place: 40px;
+        grid-template: "top top top" auto "left deck right" auto "bottom bottom bottom" auto / 1fr auto 1fr;
+        align-items: center;
+    }
+
+    .table::before {
+        inset: 0 16px;
+        border-width: 22px;
+        border-image-width: 22px;
+        opacity: 0.6;
+    }
+
+    .table::after {
+        width: min(52%, 560px);
+    }
+
+    .seat {
+        --cw: min(calc((100cqh - 2 * var(--place) - 60px) / 4.2), calc((50cqw - 130px) / 2.76), 128px);
+    }
+
+    .seat[data-position="left"],
+    .seat[data-position="right"] {
+        --room: calc(50cqw - 150px);
+    }
+
+    .place {
+        gap: 9px;
+        padding: 0 14px 0 4px;
+        border-radius: 18px;
+        font-size: 1rem;
+    }
+
+    .place .avatar {
+        font-size: 28px;
+    }
+
+    .deck {
+        --cw: min(calc((100cqh - 2 * var(--place) - 60px) / 5.4), 104px);
+        grid-area: deck;
+        position: relative;
+        display: block;
+        width: calc(var(--cw) * 1.75);
+        height: calc(var(--cw) * 1.4);
+        margin: 0 20px;
+    }
+
+    /* The deck itself says it here, so the bar keeps only the trump suit. */
+    .trump-count {
+        display: none;
+    }
+
+    .deck > .card {
+        position: absolute;
+        top: 0;
+        right: 0.13em;
+        transform: rotate(90deg);
+    }
+
+    .deck > .card-back {
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+
+    .deck-count {
+        position: absolute;
+        left: calc(var(--cw) * 0.5);
+        top: 50%;
+        display: grid;
+        place-items: center;
+        min-width: 44px;
+        height: 32px;
+        border-radius: 16px;
+        background: var(--print);
+        color: var(--ink);
+        font-size: 1.125rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        transform: translate(-50%, -50%);
+    }
+
+    .banner strong {
+        font-size: 1.75rem;
+    }
+
+    .banner[data-kind="bura"] {
+        flex-direction: row;
+        gap: 28px;
+    }
+
+    .dock {
+        --cw: min(16dvh, 9vw, 128px);
+        --room: calc(var(--cw) * 5.25);
+        grid-template: "status hand actions" auto / minmax(0, 1fr) calc(var(--cw) * 5.25) minmax(0, 1fr);
+        column-gap: 24px;
+        padding: 0 28px calc(16px + var(--safe-bottom));
+    }
+
+    .dock[data-offer] {
+        grid-template: "status hand actions" auto / minmax(0, 1fr) calc(var(--cw) * 5.25) minmax(0, 1fr);
+    }
+
+    .dock-status,
+    .dock-status[data-active] {
+        justify-self: end;
+        text-align: right;
+    }
+
+    .dock .offer {
+        justify-self: end;
+        max-width: 300px;
+    }
+
+    .offer-actions {
+        flex-wrap: wrap;
+        max-width: 300px;
+    }
+
+    .dock-status strong {
+        font-size: 1.375rem;
+    }
+
+    .dock-status span {
+        font-size: 1rem;
+    }
+
+    .dock-actions .button {
+        min-height: 52px;
+        padding-inline: 20px;
+    }
 }

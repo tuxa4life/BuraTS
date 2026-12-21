@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Lang, TranslationKey } from './translations'
 import { translations } from './translations'
 import { LanguageContext } from './useLanguage'
@@ -23,6 +23,11 @@ const interpolate = (template: string, params?: Record<string, string | number>)
 export const LanguageProvider = ({ children }: { children: React.ReactNode }) => {
     const [lang, setLangState] = useState<Lang>(initialLang)
 
+    // Screen readers and hyphenation follow the document language.
+    useEffect(() => {
+        document.documentElement.lang = lang
+    }, [lang])
+
     const setLang = useCallback((next: Lang) => {
         saveStoredLang(next)
         setLangState(next)
@@ -33,5 +38,7 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
         [lang],
     )
 
-    return <LanguageContext.Provider value={{ lang, setLang, t }}>{children}</LanguageContext.Provider>
+    const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])
+
+    return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }

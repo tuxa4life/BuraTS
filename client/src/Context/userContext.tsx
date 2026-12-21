@@ -1,32 +1,26 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useSockets } from './useSockets'
+import { useCallback, useMemo, useState } from 'react'
+import { useSocketActions } from './useSockets'
 import type { User } from '../types'
 import { clearStoredUser, loadStoredUser, saveStoredUser } from '../utils/storage'
 import { UserContext } from './useUser'
 
 export const UserProvider = ({ children }: { children: React.ReactNode }) => {
-    const { registerOnSockets } = useSockets()
-    const navigate = useNavigate()
-    
-    const [user, setUser_] = useState<User | null>(loadStoredUser)
-    const isLoggedIn = !!user
+    const { registerOnSockets } = useSocketActions()
+    const [user, setUserState] = useState<User | null>(loadStoredUser)
 
-    const setUser = (user: User | null): void => {
-        if (user) {
-            saveStoredUser(user)
-            registerOnSockets(user)
-        }
-        else clearStoredUser()
+    const setUser = useCallback((next: User) => {
+        saveStoredUser(next)
+        registerOnSockets(next)
+        setUserState(next)
+    }, [registerOnSockets])
 
-        setUser_(user)
-    }
-
-    const logOut = (): void => {
-        setUser_(null)
+    // The login guard in App redirects as soon as the user is gone.
+    const logOut = useCallback(() => {
         clearStoredUser()
-        navigate('/login')
-    }
+        setUserState(null)
+    }, [])
 
-    return <UserContext.Provider value={{ user, isLoggedIn, setUser, logOut }}>{children}</UserContext.Provider>
+    const value = useMemo(() => ({ user, isLoggedIn: !!user, setUser, logOut }), [user, setUser, logOut])
+
+    return <UserContext.Provider value={value}>{children}</UserContext.Provider>
 }

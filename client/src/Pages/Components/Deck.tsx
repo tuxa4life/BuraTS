@@ -1,19 +1,14 @@
-import type { Card } from '../../types'
+import { memo } from 'react'
+import Card from './Card'
 
-const Deck = ({count, trump} : {count: number, trump: Card}) => {
-    return (
-        <div className="deck-container">
-    {count !== 0 ? (
-        <>
-            <img className="back-card" src="/cards/back_light.png" alt="Card back" />
-            <img className="trump-card" src={`/cards/${trump.name}.png`} alt={trump.name} />
-            <p className="deck-count">{count}</p>
-        </>
-    ) : (
-        <img className="clipped" src={`/cards/${trump.suite}_A.png`} alt={trump.suite} />
-    )}
-</div>
-    )
-}
+// The physical deck with the trump card turned up beneath it. Only shown where
+// the table has a free centre; phones get the same facts from the top bar.
+const Deck = memo(({ count, trump }: { count: number, trump: string }) => (
+    <div className="deck" data-deck aria-hidden="true">
+        {count > 0 && <Card name={trump} trump />}
+        {count > 1 && <span className="card-back" />}
+        {count > 0 && <span className="deck-count">{count}</span>}
+    </div>
+))
 
 export default Deck
