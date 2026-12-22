@@ -4,6 +4,7 @@ import '../styles/lobby.css'
 import { useSocketActions, useTable } from '../Context/useSockets'
 import { useToast } from '../Context/useToast'
 import { useUser } from '../Context/useUser'
+import TestUserLink from '../dev/TestUserLink'
 import LanguageToggle from '../i18n/LanguageToggle'
 import { useLanguage } from '../i18n/useLanguage'
 import type { Player } from '../types'
@@ -101,6 +102,10 @@ const Lobby = () => {
                     {copied ? <CheckIcon /> : <LinkIcon />}{copied ? t('lobby.copied') : t('lobby.copy')}
                 </button>
             </section>
+
+            {import.meta.env.DEV && game.players.length < 4 && (
+                <TestUserLink path={lobbyPath(game.id)} taken={game.players.map((p) => p.username)} />
+            )}
 
             <div className="teams">
                 {teams.map((players, team) => {

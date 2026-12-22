@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import '../styles/home.css'
 import { useRooms, useSocketActions } from '../Context/useSockets'
 import { useUser } from '../Context/useUser'
+import TestUserLink from '../dev/TestUserLink'
 import LanguageToggle from '../i18n/LanguageToggle'
 import { useLanguage } from '../i18n/useLanguage'
 import type { Room } from '../types'
@@ -98,6 +99,7 @@ const Home = () => {
                     <p className="no-tables">{t('home.noRooms')}</p>
                 )}
             </section>
+            {import.meta.env.DEV && <TestUserLink path="/" taken={[user.username]} />}
         </main>
     )
 }

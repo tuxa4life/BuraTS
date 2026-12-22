@@ -14,7 +14,7 @@ import { isBura, leadCount } from '../game/rules'
 import { sfx } from '../audio/sfx'
 import { gamePath, lobbyPath } from '../utils/paths'
 
-const socket = io(import.meta.env.VITE_RENDER_URL || 'http://localhost:5000')
+const socket = io(import.meta.env.VITE_RENDER_URL || `http://${window.location.hostname}:5000`)
 
 const mySeat = (game: Game): number => {
     const id = loadStoredUser()?.id

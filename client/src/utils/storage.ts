@@ -1,14 +1,23 @@
 import type { User } from '../types'
 import type { Lang } from '../i18n/translations'
 
+// In development a tab can hold a test user of its own (see src/dev/testUsers.ts).
+// It takes precedence over the account that all tabs share.
+const tabHasUser = (): boolean => import.meta.env.DEV && sessionStorage.getItem('user') !== null
+const userStore = (): Storage => (tabHasUser() ? sessionStorage : localStorage)
+
+export const saveTabUser = (user: User): void => {
+    sessionStorage.setItem('user', JSON.stringify(user))
+}
+
 // Single safe accessor for the persisted user. A corrupted entry must never
 // crash the app — it is dropped and treated as logged out.
 export const loadStoredUser = (): User | null => {
     try {
-        const raw = localStorage.getItem('user')
+        const raw = userStore().getItem('user')
         return raw ? JSON.parse(raw) : null
     } catch {
-        localStorage.removeItem('user')
+        userStore().removeItem('user')
         return null
     }
 }
@@ -18,7 +27,7 @@ export const saveStoredUser = (user: User): void => {
 }
 
 export const clearStoredUser = (): void => {
-    localStorage.removeItem('user')
+    userStore().removeItem('user')
 }
 
 // The persisted UI language. Returns null when the user has never chosen one,

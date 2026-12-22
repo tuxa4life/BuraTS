@@ -161,6 +161,14 @@ h3 {
     color: var(--print-soft);
 }
 
+/* Development tools: dashed, so nobody mistakes them for part of the game. */
+.button-dev {
+    border-style: dashed;
+    font-weight: 500;
+    text-decoration: none;
+    color: var(--print-soft);
+}
+
 .button-danger-quiet {
     border-color: var(--coral);
     color: var(--coral);
