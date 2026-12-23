@@ -105,4 +105,4 @@ const determineWinner = (players: Player[], trump: Card, leadingIndex: number) =
 
 const gatherPlayedCards = (players: Player[]): Card[][] => players.map((player) => player.played)
 
-export { generateKeys, shuffleDeck, gatherPlayedCards, determineWinner, getCardPoints, sortHand }
+export { cardPowers, generateKeys, shuffleDeck, gatherPlayedCards, determineWinner, getCardPoints, sortHand }

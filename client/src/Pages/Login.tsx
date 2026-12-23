@@ -1,36 +1,41 @@
-import { GoogleLogin, GoogleOAuthProvider, type CredentialResponse } from '@react-oauth/google'
-import { jwtDecode } from 'jwt-decode'
+import { useEffect, useState } from 'react'
+import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google'
 import { Navigate, useLocation } from 'react-router-dom'
 import '../styles/login.css'
+import { fetchConfig, signInAsGuest, signInWithGoogle, type ServerConfig } from '../api'
 import { useToast } from '../Context/useToast'
 import { useUser } from '../Context/useUser'
-import TestLogin from '../dev/TestLogin'
 import LanguageToggle from '../i18n/LanguageToggle'
 import { useLanguage } from '../i18n/useLanguage'
-
-interface JwtData {
-    name: string
-    picture: string
-    sub: string
-}
-
-// Without a client ID Google's button only shows an error, so a fresh checkout
-// leaves it out and offers the test sign-in alone.
-const showGoogle = !import.meta.env.DEV || !!import.meta.env.VITE_GOOGLE_CLIENT_ID
+import type { User } from '../types'
 
 const Login = () => {
     const { isLoggedIn, setUser } = useUser()
     const { t, lang } = useLanguage()
     const { showToast } = useToast()
+    const [config, setConfig] = useState<ServerConfig | null>(null)
+    const [name, setName] = useState('')
+    const [busy, setBusy] = useState(false)
     const from = (useLocation().state as { from?: string } | null)?.from ?? '/'
 
-    const handleResponse = ({ credential }: CredentialResponse) => {
-        if (!credential) {
+    // The server decides how people sign in, so one build fits every deployment.
+    useEffect(() => {
+        fetchConfig().then(setConfig, () => showToast('login.error'))
+    }, [showToast])
+
+    const signIn = async (request: Promise<User>) => {
+        setBusy(true)
+        try {
+            setUser(await request)
+        } catch {
             showToast('login.error')
-            return
+            setBusy(false)
         }
-        const { name, picture, sub } = jwtDecode<JwtData>(credential)
-        setUser({ id: sub, username: name, picture })
+    }
+
+    const handleGuest = (e: React.FormEvent) => {
+        e.preventDefault()
+        if (name.trim()) void signIn(signInAsGuest(name))
     }
 
     // Also covers visiting /login while already signed in.
@@ -43,12 +48,25 @@ const Login = () => {
             <div className="login-panel">
                 <h1>Bura 4 Kaca 5 Karta</h1>
                 <p>{t('login.subtitle')}</p>
-                {showGoogle && (
-                    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-                        <GoogleLogin onSuccess={handleResponse} onError={() => showToast('login.error')} size="large" shape="rectangular" width="280" locale={lang === 'en' ? 'en_US' : lang} />
+                {config?.googleClientId && (
+                    <GoogleOAuthProvider clientId={config.googleClientId}>
+                        <GoogleLogin
+                            onSuccess={({ credential }) => void signIn(signInWithGoogle(credential ?? ''))}
+                            onError={() => showToast('login.error')}
+                            size="large"
+                            shape="rectangular"
+                            width="280"
+                            locale={lang === 'en' ? 'en_US' : lang}
+                        />
                     </GoogleOAuthProvider>
                 )}
-                {import.meta.env.DEV && <TestLogin from={from} />}
+                {config?.allowGuests && (
+                    <form className="guest-login" onSubmit={handleGuest}>
+                        <label htmlFor="guest-name">{t('login.name')}</label>
+                        <input id="guest-name" className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoComplete="nickname" required />
+                        <button type="submit" className={`button ${config.googleClientId ? '' : 'button-primary'}`} disabled={busy || !name.trim()}>{t('login.play')}</button>
+                    </form>
+                )}
             </div>
         </main>
     )

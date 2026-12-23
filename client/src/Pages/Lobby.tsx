@@ -56,7 +56,9 @@ const Lobby = () => {
     const isHost = host?.id === user?.id
     const myTeam = game.players.find((p) => p.id === user?.id)?.team
     const teams = [0, 1].map((team) => game.players.filter((p) => p.team === team))
-    const ready = teams.every((team) => team.length === 2)
+    const missing = game.players.filter((p) => game.disconnected.includes(p.id))
+    const balanced = teams.every((team) => team.length === 2)
+    const ready = balanced && missing.length === 0
     const url = window.location.origin + lobbyPath(game.id)
 
     // The clipboard only exists on https and localhost, hence the try around it all.
@@ -77,10 +79,11 @@ const Lobby = () => {
 
     const status = game.players.length < 4
         ? t('lobby.needPlayers', { count: game.players.length })
-        : !ready ? t('lobby.needTeams') : isHost ? '' : t('lobby.waitingHost', { name: host?.username ?? '' })
+        : !balanced ? t('lobby.needTeams')
+        : missing.length > 0 ? t('game.waitingReconnect', { names: missing.map((p) => p.username).join(', ') }) : isHost ? '' : t('lobby.waitingHost', { name: host?.username ?? '' })
 
     const renderSeat = (player: Player | undefined, key: string) => (
-        <li key={key} className="lobby-seat" data-empty={!player || undefined} data-me={player?.id === user?.id || undefined}>
+        <li key={key} className="lobby-seat" data-empty={!player || undefined} data-me={player?.id === user?.id || undefined} data-away={(player && missing.includes(player)) || undefined}>
             {player ? <Avatar src={player.picture} name={player.username} /> : <span className="avatar" data-empty />}
             <span className="lobby-seat-name">{player?.username ?? t('lobby.emptySlot')}</span>
             {player && player.id === host?.id && <small>{t('lobby.host')}</small>}

@@ -1,8 +1,9 @@
+import { signInAsGuest } from '../api'
 import { saveTabUser } from '../utils/storage'
 
 // Development only. A link carrying ?testUser=Name gives the tab it opens its own
-// user, so a single browser can seat a whole table without four Google accounts.
-// Every use is behind import.meta.env.DEV, which drops all of this from builds.
+// guest user, so a single browser can seat a whole table. Every use is behind
+// import.meta.env.DEV, which drops all of this from builds.
 
 const NAMES = ['Ana', 'Beka', 'Dato', 'Eka', 'Gio', 'Keti', 'Lasha', 'Nino']
 
@@ -12,12 +13,16 @@ export const nextTestName = (taken: string[]): string => NAMES.find((name) => !t
 
 // Runs before the first render. The parameter is removed again so that a reload
 // keeps the same user instead of creating another one.
-export const adoptTestUser = () => {
+export const adoptTestUser = async () => {
     const url = new URL(window.location.href)
-    const username = url.searchParams.get('testUser')?.trim()
-    if (!username) return
+    const name = url.searchParams.get('testUser')?.trim()
+    if (!name) return
 
-    saveTabUser({ id: `test-${Math.random().toString(36).slice(2, 12)}`, username, picture: '' })
+    try {
+        saveTabUser(await signInAsGuest(name))
+    } catch (error) {
+        console.error('Could not create a test user. Is the server running?', error)
+    }
     url.searchParams.delete('testUser')
     window.history.replaceState(null, '', url)
 }

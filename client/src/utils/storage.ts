@@ -15,7 +15,9 @@ export const saveTabUser = (user: User): void => {
 export const loadStoredUser = (): User | null => {
     try {
         const raw = userStore().getItem('user')
-        return raw ? JSON.parse(raw) : null
+        const user = raw ? JSON.parse(raw) as User : null
+        // Sessions from before the server issued tokens have to sign in again.
+        return user?.token ? user : null
     } catch {
         userStore().removeItem('user')
         return null

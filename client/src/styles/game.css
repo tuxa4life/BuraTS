@@ -441,6 +441,18 @@
     color: var(--print-soft);
 }
 
+/* The last seconds before the server plays for whoever is on turn. */
+.turn-clock {
+    margin-left: 8px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--coral);
+}
+
+[data-active] > strong > .turn-clock {
+    color: var(--madder);
+}
+
 /* My move: the label flips to solid print, exactly like the others' do. */
 .dock-status[data-active] {
     justify-self: start;

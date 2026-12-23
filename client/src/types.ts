@@ -2,6 +2,7 @@ export type User = {
     id: string
     username: string
     picture: string
+    token: string      // proves to the server that this is really me
 }
 
 // Menu-level room summary (mirrors getRooms in server/src/rooms.ts). `started`
@@ -39,6 +40,8 @@ export type Game = {
     // already deployed: without them the table just skips the related hints.
     trickWinner?: number   // seat that wins the trick being revealed
     roundOver?: boolean    // round decided, next deal pending
+    turnEndsAt?: number    // when the server acts for whoever is on turn
+    now?: number           // server clock when this was sent
 }
 
 // Mirrors Notice in server/types.ts: what just happened, as data, so it can be

@@ -34,6 +34,10 @@ export type Room = {
     // The round has been decided and scored, and the next deal is pending.
     // Every play and davi is refused until then (see validatePlay/offerDavi).
     roundOver: boolean
+    // When the player to act runs out of time, undefined while nobody is on the clock.
+    turnEndsAt: number | undefined
+    // Players who let their time run out and have not acted since.
+    idle: string[]
 }
 
 // What just happened at the table, as data. Sent next to the English prose of
@@ -54,7 +58,8 @@ export type PlayerView = Omit<Player, 'hand' | 'taken'> & {
     handCount: number
 }
 
-export type GameView = Omit<Room, 'players' | 'deck'> & {
+export type GameView = Omit<Room, 'players' | 'deck' | 'idle'> & {
+    now: number         // server clock, so clients can correct their own
     players: PlayerView[]
     deckCount: number
 }

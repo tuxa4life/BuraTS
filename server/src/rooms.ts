@@ -15,6 +15,8 @@ const viewFor = (room: Room, viewerId: string | undefined): GameView => ({
     paused: room.paused,
     disconnected: room.disconnected,
     pauseEndsAt: room.pauseEndsAt,
+    turnEndsAt: room.turnEndsAt,
+    now: Date.now(),
     davi: room.davi,
     trickWinner: room.trickWinner,
     roundOver: room.roundOver,
@@ -57,6 +59,8 @@ const createRoom = (id: string): Room => {
         },
         trickWinner: undefined,
         roundOver: false,
+        turnEndsAt: undefined,
+        idle: [],
     }
 
     return room
@@ -101,6 +105,7 @@ const leaveRoom = (socket: Socket, rooms: Record<string, Room>) => {
 
     if (room && room.players.find((p) => p.id === id)) {
         room.players = room.players.filter((player: Player) => player.id !== id)
+        room.disconnected = room.disconnected.filter((other) => other !== id)
         socket.leave(roomID)
         socket.data.roomID = undefined
         if (room.players.length === 0) delete rooms[roomID]

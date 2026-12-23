@@ -8,7 +8,7 @@ import { LanguageProvider } from './i18n/LanguageProvider.tsx'
 import { ToastProvider } from './Context/toastContext.tsx'
 import { adoptTestUser } from './dev/testUsers.ts'
 
-if (import.meta.env.DEV) adoptTestUser()
+if (import.meta.env.DEV) await adoptTestUser()
 
 createRoot(document.getElementById('root')!).render(
     <BrowserRouter>

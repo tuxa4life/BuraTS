@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import type { ChatMessage, Game, GameOver, Notice, Room, User } from '../types'
 import { useNavigate } from 'react-router-dom'
-import { loadStoredUser } from '../utils/storage'
+import { SERVER_URL } from '../api'
+import { clearStoredUser, loadStoredUser } from '../utils/storage'
 import {
     ActionsContext, ChatContext, ConnectedContext, RoomsContext, TableContext,
     type Announcement, type SocketActions,
@@ -14,7 +15,15 @@ import { isBura, leadCount } from '../game/rules'
 import { sfx } from '../audio/sfx'
 import { gamePath, lobbyPath } from '../utils/paths'
 
-const socket = io(import.meta.env.VITE_RENDER_URL || `http://${window.location.hostname}:5000`)
+const socket = io(SERVER_URL, { reconnectionDelayMax: 2000 })
+
+// Deadlines arrive in server time. Phones can be minutes off, so shift them to
+// the clock of this device.
+const toLocalTime = (game: Game): Game => {
+    const shift = game.now === undefined ? 0 : Date.now() - game.now
+    const local = (time: number | null | undefined) => (time ? time + shift : undefined)
+    return { ...game, pauseEndsAt: local(game.pauseEndsAt), turnEndsAt: local(game.turnEndsAt) }
+}
 
 const mySeat = (game: Game): number => {
     const id = loadStoredUser()?.id
@@ -35,7 +44,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
     const [presenter] = useState(() => createPresenter(setView, mySeat))
 
-    // Whether this socket has sent 'user-registered'.
+    // Whether this socket has sent its session token.
     const registeredRef = useRef(false)
 
     // Last room this client joined, so we can auto-rejoin on a reconnect and
@@ -54,7 +63,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
     const actions = useMemo<SocketActions>(() => {
         const register = (user: User) => {
-            socket.emit('user-registered', user)
+            socket.emit('authenticate', user.token)
             registeredRef.current = true
         }
 
@@ -170,6 +179,15 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
                 registeredRef.current = false
                 setConnected(false)
             },
+            // The session expired or was signed by another server: sign in again.
+            'auth-invalid': () => {
+                clearStoredUser()
+                window.location.reload()
+            },
+            'seated-elsewhere': (roomID: string) => {
+                backToMenu()
+                showToast('toast.seatedElsewhere', { table: roomID })
+            },
             'room-gone': () => {
                 backToMenu()
                 showToast('toast.roomGone')
@@ -183,7 +201,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
                 showToast('toast.gameEnded')
             },
             'room-list': (list: Room[]) => setRooms(list),
-            'game-data': (game: Game) => presenter.push(game),
+            'game-data': (game: Game) => presenter.push(toLocalTime(game)),
             'start-game': (roomID: string) => {
                 setGameOver(null)
                 navigateRef.current(gamePath(roomID))

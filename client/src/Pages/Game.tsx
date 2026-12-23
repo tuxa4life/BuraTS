@@ -25,6 +25,7 @@ import PauseNotice from './Components/PauseNotice'
 import Seat from './Components/Seat'
 import StatusScreen, { TimedFallback } from './Components/StatusScreen'
 import TopBar from './Components/TopBar'
+import TurnClock from './Components/TurnClock'
 
 // How long to keep showing "Joining…" before concluding the game isn't there.
 // The connection gate in App already guarantees the socket is up, so a real
@@ -168,11 +169,11 @@ const Table = ({ view, mySeat }: { view: TableView, mySeat: number }) => {
 
             <footer ref={dockRef} className="dock" data-my-move={myMove || undefined} data-offer={offered || undefined}>
                 {offered ? (
-                    <DaviOffer from={names[davi.from ?? 0] ?? ''} level={davi.level} stake={game.multiplier} onRespond={respondDavi} />
+                    <DaviOffer from={names[davi.from ?? 0] ?? ''} level={davi.level} stake={game.multiplier} endsAt={game.turnEndsAt} onRespond={respondDavi} />
                 ) : (
                     <>
                         <p className="dock-status" data-active={status.mine || undefined} aria-live="polite">
-                            <strong>{status.main}</strong>
+                            <strong>{status.main}{game.turnEndsAt !== undefined && <TurnClock key={game.turnEndsAt} endsAt={game.turnEndsAt} />}</strong>
                             {status.hint && <span>{status.hint}</span>}
                         </p>
                         <div className="dock-actions" data-shown={myMove || undefined} inert={!myMove}>

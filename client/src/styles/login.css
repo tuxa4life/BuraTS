@@ -53,10 +53,12 @@
     color-scheme: light;
 }
 
-.test-login {
+.login-panel > .guest-login {
     display: grid;
     gap: 8px;
     width: 280px;
+    text-align: left;
+    color-scheme: normal;
 }
 
 @media (orientation: landscape) {

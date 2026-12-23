@@ -68,6 +68,8 @@ const startGame = (room: Room) => {
     room.paused = false
     room.disconnected = []
     room.pauseEndsAt = undefined
+    room.turnEndsAt = undefined
+    room.idle = []
     freshDeck(room)
     clearPlayerCards(room, true)
 
@@ -285,6 +287,8 @@ const resetRoomToLobby = (room: Room) => {
     room.paused = false
     room.disconnected = []
     room.pauseEndsAt = undefined
+    room.turnEndsAt = undefined
+    room.idle = []
     room.trickWinner = undefined
     room.roundOver = false
     clearDavi(room)
@@ -304,5 +308,5 @@ const dealHand = (room: Room) => {
     }
 }
 
-export { startGame, handlePlayedHand, resolveTrick, startRound, handleRoundOver, offerDavi, respondDavi, isBura, handleBura, resetRoomToLobby, validatePlay, applyPlay, trickRevealMs }
+export { getWinningTeam, winnerMessage, startGame, handlePlayedHand, resolveTrick, startRound, handleRoundOver, offerDavi, respondDavi, isBura, handleBura, resetRoomToLobby, validatePlay, applyPlay, trickRevealMs }
 

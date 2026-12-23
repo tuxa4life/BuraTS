@@ -27,6 +27,8 @@ const en = {
     // Login
     'login.subtitle': 'Four players, two teams, five cards. Sign in to take your seat.',
     'login.error': 'Sign-in did not work. Please try again.',
+    'login.name': 'Your name',
+    'login.play': 'Play',
 
     // Common
     'common.loading': 'Loading…',
@@ -143,6 +145,7 @@ const en = {
     'toast.sameSuit': 'You must play cards of the same suit',
     'toast.roomGone': 'This table no longer exists',
     'toast.roomFull': 'This table is already full',
+    'toast.seatedElsewhere': 'You are still in a game at {table}. Rejoin or quit it first.',
     'toast.gameEnded': 'The game was ended',
 }
 
@@ -160,6 +163,8 @@ const ka: Record<TranslationKey, string> = {
     // Login
     'login.subtitle': 'ოთხი მოთამაშე, ორი გუნდი, ხუთი კარტი. შედით და დაიკავეთ ადგილი.',
     'login.error': 'შესვლა ვერ მოხერხდა. სცადეთ ხელახლა.',
+    'login.name': 'თქვენი სახელი',
+    'login.play': 'თამაში',
 
     // Common
     'common.loading': 'იტვირთება…',
@@ -276,6 +281,7 @@ const ka: Record<TranslationKey, string> = {
     'toast.sameSuit': 'უნდა ითამაშოთ ერთი მასტის კარტები',
     'toast.roomGone': 'ეს მაგიდა აღარ არსებობს',
     'toast.roomFull': 'ეს მაგიდა უკვე სავსეა',
+    'toast.seatedElsewhere': 'თქვენ ჯერ კიდევ თამაშობთ მაგიდაზე {table}. ჯერ დაუბრუნდით ან დატოვეთ.',
     'toast.gameEnded': 'თამაში შეწყდა',
 }
 
