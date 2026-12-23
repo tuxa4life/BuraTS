@@ -1,0 +1,29 @@
+services:
+  bura:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      ALLOW_GUESTS: ${ALLOW_GUESTS:-}
+      TURN_SECONDS: ${TURN_SECONDS:-60}
+      PAUSE_SECONDS: ${PAUSE_SECONDS:-120}
+    volumes:
+      - bura-data:/data
+
+  # Public entrance. Gets and renews the HTTPS certificate by itself.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - bura
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${DOMAIN:?Set DOMAIN in .env} --to bura:5000
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  bura-data:
+  caddy-data:

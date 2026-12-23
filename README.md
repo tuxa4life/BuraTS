@@ -7,6 +7,8 @@ Online multiplayer **Bura** — 2v2 teams, 36-card deck.
 - **client/** — React 19 + TypeScript + Vite, socket.io-client, Google sign-in (`@react-oauth/google`)
 - **server/** — Node + TypeScript, Express + Socket.IO. All game rules are enforced server-side; clients only ever receive their own hand and counts for everything hidden.
 
+To put it online, follow [DEPLOY.md](DEPLOY.md): one Docker command runs the site, the game server and HTTPS.
+
 ## Running locally
 
 ### Server
@@ -17,7 +19,7 @@ npm install
 npm run dev        # nodemon + tsx on port 5000 (override with PORT)
 ```
 
-`nodemon` restarts the server on every change to its code, which ends running games.
+`nodemon` restarts the server on every change to its code; running games are saved and continue.
 
 The server console accepts commands (`help`, `clients`, `rooms`, `<roomID>`, `clear`, `exit`).
 
@@ -26,26 +28,32 @@ The server console accepts commands (`help`, `clients`, `rooms`, `<roomID>`, `cl
 ```sh
 cd client
 npm install
-cp .env.example .env   # fill in your values
 npm run dev            # add `-- --host` to open it from phones on the same network
 ```
 
 ### Test users
 
-In development (`npm run dev`) one browser can seat a whole table. In a lobby, click **Add test user in new tab** until all four seats are taken; every tab is signed in as its own user and stays that user across reloads. Ctrl or Cmd click opens the tabs in the background. The sign-in page also offers a test user, so no Google client ID is needed. None of this exists in production builds.
+In development (`npm run dev`) one browser can seat a whole table. In a lobby, click **Add test user in new tab** until all four seats are taken; every tab is signed in as its own user and stays that user across reloads. Ctrl or Cmd click opens the tabs in the background. None of this exists in production builds.
 
-Environment variables (see [client/.env.example](client/.env.example)):
+### Settings
+
+Nothing has to be configured. The server reads these from the environment or `server/.env`:
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID used by the login button |
-| `VITE_RENDER_URL` | Socket.IO server URL (defaults to port 5000 on the host that serves the page) |
+| `GOOGLE_CLIENT_ID` | Turns on Google sign-in |
+| `ALLOW_GUESTS` | `true` or `false`; by default guests are allowed only without Google, and always in development |
+| `TURN_SECONDS`, `IDLE_TURN_SECONDS` | Thinking time (60), and for players who let it run out (15) |
+| `PAUSE_SECONDS`, `LOBBY_SECONDS` | How long a seat is kept in a game (120) and in a lobby (300) |
+| `DATA_DIR` | Saved games and the session key (`data`) |
+
+The client only needs `VITE_RENDER_URL` when the server has a different address than the page.
 
 ## Tests
 
 ```sh
 cd server
-npm test           # vitest — game rules, winner determination, davi, state views
+npm test           # vitest — game rules, plus a real server with dropped, idle and hostile clients
 ```
 
 ## Gameplay notes
@@ -55,7 +63,9 @@ npm test           # vitest — game rules, winner determination, davi, state vi
 - **Bura**: five trump cards played at once instantly wins the round.
 - **Davi**: the player on turn may offer to raise the stake before playing; the challenged player accepts, declines (forfeits at the current stake) or challenges back. Levels use the traditional words (davi, se, chari, … yazdahi).
 - A finished trick stays on the table for 3 seconds, plus half a second for every card beyond the first.
-- If a player disconnects (or leaves) mid-game the game pauses for 2 minutes; if they don't return, the game is aborted.
+- If a player disconnects or steps away mid-game, the game pauses for 2 minutes. If they don't return, it ends.
+- A player has 60 seconds per decision. After that the server plays their cheapest cards, or declines the davi.
+- Rooms are saved, so games continue after a server restart.
 
 ## Client notes
 
